@@ -33,6 +33,7 @@ import {
   formatEta,
   formatSpeed,
 } from "../lib/format";
+import { useI18n } from "../lib/i18n";
 
 interface ModelsViewProps {
   engine: EngineStatus | null;
@@ -49,21 +50,21 @@ interface ModelsViewProps {
 }
 
 const CATEGORY_FILTERS = [
-  { id: "recommended", label: "Recomendados para seu PC" },
-  { id: "all", label: "Todos" },
-  { id: "visao", label: "Visão / Imagens" },
-  { id: "diario", label: "Uso diário" },
-  { id: "equilibrado", label: "Equilibrado" },
-  { id: "avancado", label: "Avançado" },
-  { id: "codigo", label: "Programação" },
+  { id: "recommended", labelKey: "models.catRecommended" as const },
+  { id: "all", labelKey: "models.catAll" as const },
+  { id: "visao", labelKey: "models.catVision" as const },
+  { id: "diario", labelKey: "models.catDaily" as const },
+  { id: "equilibrado", labelKey: "models.catBalanced" as const },
+  { id: "avancado", labelKey: "models.catAdvanced" as const },
+  { id: "codigo", labelKey: "models.catCode" as const },
 ];
 
 const CONTEXT_OPTIONS = [
-  { label: "Curta (4K)", value: 4096 },
-  { label: "Equilibrada (8K)", value: 8192 },
-  { label: "Longa · PDFs (16K)", value: 16384 },
-  { label: "Muito longa (32K)", value: 32768 },
-  { label: "Máxima (64K)", value: 65536 },
+  { labelKey: "models.ctx4k" as const, value: 4096 },
+  { labelKey: "models.ctx8k" as const, value: 8192 },
+  { labelKey: "models.ctx16k" as const, value: 16384 },
+  { labelKey: "models.ctx32k" as const, value: 32768 },
+  { labelKey: "models.ctx64k" as const, value: 65536 },
 ];
 
 export function ModelsView({
@@ -79,6 +80,7 @@ export function ModelsView({
   onRefreshModels,
   onError,
 }: ModelsViewProps) {
+  const { t, locale } = useI18n();
   const [filter, setFilter] = useState<string>("recommended");
   const [confirmDeletePath, setConfirmDeletePath] = useState<string | null>(
     null
@@ -137,8 +139,8 @@ export function ModelsView({
     try {
       const picked = await open({
         multiple: false,
-        title: "Importar modelo local (.gguf)",
-        filters: [{ name: "Modelos GGUF", extensions: ["gguf"] }],
+        title: t("models.importTitle"),
+        filters: [{ name: t("models.importFilterName"), extensions: ["gguf"] }],
       });
       if (!picked || Array.isArray(picked)) return;
       const updated = await tauriApi.importLocalModel(picked);
@@ -214,7 +216,7 @@ export function ModelsView({
     return (
       <div className="flex items-center justify-center py-16 text-sm text-zinc-400 gap-2">
         <Loader2 className="w-4 h-4 animate-spin" />
-        Carregando catálogo e biblioteca de modelos...
+        {t("models.loadingLibrary")}
       </div>
     );
   }
@@ -238,22 +240,27 @@ export function ModelsView({
           </div>
           <div>
             <p className="text-sm font-medium text-white">
-              {modelsOverview.storage.availableGb.toFixed(1)} GB livres no disco
+              {t("models.freeOnDisk", {
+                gb: modelsOverview.storage.availableGb.toFixed(1),
+              })}
             </p>
             <p className="text-xs text-zinc-400">
-              {modelsOverview.installed.length}{" "}
-              {modelsOverview.installed.length === 1
-                ? "assistente instalado"
-                : "assistentes instalados"}{" "}
-              · {modelsOverview.storage.usedByModelsGb.toFixed(2)} GB ocupados
-              pelo app
+              {t(
+                modelsOverview.installed.length === 1
+                  ? "models.installedCountOne"
+                  : "models.installedCountMany",
+                {
+                  count: modelsOverview.installed.length,
+                  used: modelsOverview.storage.usedByModelsGb.toFixed(2),
+                }
+              )}
             </p>
           </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
           <div className="flex items-center gap-2 text-xs text-zinc-400">
-            <span>Memória da conversa:</span>
+            <span>{t("models.contextLabel")}</span>
             <select
               value={ctxSize}
               onChange={(e) => onCtxSizeChange(Number(e.target.value))}
@@ -261,7 +268,7 @@ export function ModelsView({
             >
               {CONTEXT_OPTIONS.map((opt) => (
                 <option key={opt.value} value={opt.value}>
-                  {opt.label}
+                  {t(opt.labelKey)}
                 </option>
               ))}
             </select>
@@ -272,7 +279,7 @@ export function ModelsView({
             className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-medium border border-zinc-700 bg-zinc-800 hover:bg-zinc-700 text-zinc-100 transition cursor-pointer"
           >
             <FolderOpen className="w-4 h-4" />
-            Importar .gguf do PC
+            {t("models.importFromPc")}
           </button>
         </div>
       </section>
@@ -282,11 +289,11 @@ export function ModelsView({
         <section className="space-y-3">
           <div className="flex items-center justify-between">
             <h2 className="text-base font-semibold text-white">
-              Meus assistentes prontos para usar
+              {t("models.myAssistants")}
             </h2>
             {!isEngineReady && (
               <span className="text-xs text-amber-300">
-                Instale o motor no topo desta tela para ligar os modelos
+                {t("models.installEngineHint")}
               </span>
             )}
           </div>
@@ -317,18 +324,20 @@ export function ModelsView({
                         {model.supportsVision && (
                           <span className="inline-flex items-center gap-1 text-[10px] font-medium px-2 py-0.5 rounded-full bg-fuchsia-500/15 text-fuchsia-300 border border-fuchsia-500/30">
                             <Eye className="w-3 h-3" />
-                            Visão
+                            {t("models.visionBadge")}
                           </span>
                         )}
                         {isLoaded && (
                           <span className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
-                            Ativo
+                            {t("models.activeBadge")}
                           </span>
                         )}
                       </div>
                       <p className="text-xs text-zinc-400 mt-0.5 truncate">
                         {model.sizeGb.toFixed(2)} GB ·{" "}
-                        {model.managed ? "Baixado no app" : "Importado do PC"}
+                        {model.managed
+                          ? t("models.downloadedInApp")
+                          : t("models.importedFromPc")}
                       </p>
                     </div>
 
@@ -346,7 +355,7 @@ export function ModelsView({
                         className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-medium bg-rose-600 hover:bg-rose-500 text-white transition cursor-pointer"
                       >
                         <Square className="w-3.5 h-3.5" />
-                        Desligar
+                        {t("models.stop")}
                       </button>
                     ) : (
                       <button
@@ -364,7 +373,7 @@ export function ModelsView({
                         ) : (
                           <Play className="w-3.5 h-3.5" />
                         )}
-                        {isStarting ? "Carregando..." : "Ligar assistente"}
+                        {isStarting ? t("models.loadingModel") : t("models.startAssistant")}
                       </button>
                     )}
 
@@ -376,10 +385,10 @@ export function ModelsView({
                           className="px-2.5 py-1.5 rounded-lg text-xs font-medium bg-rose-600 hover:bg-rose-500 text-white cursor-pointer"
                         >
                           {deletingPath === model.path
-                            ? "Removendo..."
+                            ? t("models.removing")
                             : model.managed
-                              ? "Apagar arquivo"
-                              : "Remover da lista"}
+                              ? t("models.deleteFile")
+                              : t("models.removeFromList")}
                         </button>
                         <button
                           onClick={() => setConfirmDeletePath(null)}
@@ -393,8 +402,8 @@ export function ModelsView({
                         onClick={() => setConfirmDeletePath(model.path)}
                         title={
                           model.managed
-                            ? "Excluir modelo e liberar espaço"
-                            : "Remover da biblioteca"
+                            ? t("models.deleteTitle")
+                            : t("models.removeTitle")
                         }
                         className="p-2 rounded-lg text-zinc-500 hover:text-rose-400 hover:bg-zinc-800 transition cursor-pointer"
                       >
@@ -415,11 +424,10 @@ export function ModelsView({
           <div>
             <h2 className="text-base font-semibold text-white flex items-center gap-2">
               <Sparkles className="w-4 h-4 text-indigo-400" />
-              Catálogo de assistentes
+              {t("models.catalogTitle")}
             </h2>
             <p className="text-xs text-zinc-400 mt-0.5">
-              Modelos testados e prontos para baixar em 1 clique, já avaliados
-              para o seu computador.
+              {t("models.catalogSubtitle")}
             </p>
           </div>
 
@@ -434,7 +442,7 @@ export function ModelsView({
                     : "bg-zinc-900 text-zinc-300 border-zinc-800 hover:border-zinc-700"
                 }`}
               >
-                {cat.label}
+                {t(cat.labelKey)}
               </button>
             ))}
           </div>
@@ -485,12 +493,12 @@ export function ModelsView({
                         {item.supportsVision && (
                           <span className="inline-flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wide px-2 py-0.5 rounded-full bg-fuchsia-500/15 text-fuchsia-300 border border-fuchsia-500/30">
                             <Eye className="w-3 h-3" />
-                            Visão
+                            {t("models.visionBadge")}
                           </span>
                         )}
                         {item.recommended && (
                           <span className="text-[10px] font-semibold uppercase tracking-wide px-2 py-0.5 rounded-full bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">
-                            Recomendado
+                            {t("models.recommendedBadge")}
                           </span>
                         )}
                       </div>
@@ -516,7 +524,7 @@ export function ModelsView({
                   <div className="rounded-xl border border-zinc-800 bg-zinc-950/70 p-3 space-y-2">
                     <div className="flex items-center justify-between text-[11px] gap-2">
                       <span className="text-zinc-200 font-medium">
-                        {isPaused ? "Pausado" : "Baixando..."} ·{" "}
+                        {isPaused ? t("models.paused") : t("models.downloading")} ·{" "}
                         {Math.round(percent)}%
                       </span>
                       <span className="text-zinc-400">
@@ -551,7 +559,7 @@ export function ModelsView({
                     <div className="flex items-center gap-2 w-full justify-between">
                       <span className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-300">
                         <CheckCircle2 className="w-4 h-4" />
-                        Instalado
+                        {t("models.installedBadge")}
                       </span>
 
                       {isLoaded ? (
@@ -560,7 +568,7 @@ export function ModelsView({
                           className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium bg-rose-600 hover:bg-rose-500 text-white transition cursor-pointer"
                         >
                           <Square className="w-3.5 h-3.5" />
-                          Desligar
+                          {t("models.stop")}
                         </button>
                       ) : (
                         <button
@@ -581,8 +589,8 @@ export function ModelsView({
                             <Play className="w-3.5 h-3.5" />
                           )}
                           {startingModelPath === item.localPath
-                            ? "Carregando..."
-                            : "Ligar assistente"}
+                            ? t("models.loadingModel")
+                            : t("models.startAssistant")}
                         </button>
                       )}
                     </div>
@@ -593,7 +601,7 @@ export function ModelsView({
                         className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs font-medium border border-zinc-700 bg-zinc-800 hover:bg-zinc-700 text-zinc-100 transition cursor-pointer"
                       >
                         <Pause className="w-3.5 h-3.5" />
-                        Pausar
+                        {t("models.pause")}
                       </button>
                       <button
                         onClick={() =>
@@ -601,7 +609,7 @@ export function ModelsView({
                         }
                         className="px-3 py-2 rounded-xl text-xs font-medium border border-rose-500/30 bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 transition cursor-pointer"
                       >
-                        Cancelar
+                        {t("models.cancel")}
                       </button>
                     </div>
                   ) : isPaused ? (
@@ -612,8 +620,8 @@ export function ModelsView({
                       >
                         <Play className="w-3.5 h-3.5" />
                         {item.localPath && item.supportsVision && !item.mmprojInstalled
-                          ? "Baixar módulo de Visão"
-                          : "Retomar download"}
+                          ? t("models.downloadVisionModule")
+                          : t("models.resumeDownload")}
                       </button>
                       {!item.localPath && (
                         <button
@@ -622,7 +630,7 @@ export function ModelsView({
                           }
                           className="px-3 py-2 rounded-xl text-xs font-medium border border-zinc-700 bg-zinc-800 hover:bg-zinc-700 text-zinc-300 transition cursor-pointer"
                         >
-                          Descartar
+                          {t("models.discard")}
                         </button>
                       )}
                     </div>
@@ -632,7 +640,7 @@ export function ModelsView({
                       className="w-full inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl text-xs font-medium bg-indigo-600 hover:bg-indigo-500 text-white transition cursor-pointer"
                     >
                       <Download className="w-4 h-4" />
-                      Baixar ({item.sizeGb.toFixed(1)} GB)
+                      {t("models.downloadSize", { gb: item.sizeGb.toFixed(1) })}
                     </button>
                   )}
                 </div>
@@ -651,7 +659,7 @@ export function ModelsView({
         >
           <span className="inline-flex items-center gap-2">
             <Search className="w-4 h-4" />
-            Buscar outros modelos no Hugging Face (Avançado)
+            {t("models.hfTitle")}
           </span>
           {showAdvancedHf ? (
             <ChevronUp className="w-4 h-4" />
@@ -670,7 +678,7 @@ export function ModelsView({
                 onKeyDown={(e) => {
                   if (e.key === "Enter") handleSearchHf();
                 }}
-                placeholder="Ex.: qwen3, gemma, llama, deepseek, mistral..."
+                placeholder={t("models.hfPlaceholder")}
                 className="flex-1 rounded-xl border border-zinc-800 bg-zinc-950 px-3.5 py-2 text-sm text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:border-indigo-500"
               />
               <button
@@ -683,7 +691,7 @@ export function ModelsView({
                 ) : (
                   <Search className="w-4 h-4" />
                 )}
-                Buscar
+                {t("models.hfSearch")}
               </button>
             </div>
 
@@ -702,8 +710,10 @@ export function ModelsView({
                     >
                       <div className="font-medium truncate">{repo.repoId}</div>
                       <div className="text-[11px] text-zinc-400 mt-0.5">
-                        {repo.downloads.toLocaleString("pt-BR")} downloads ·{" "}
-                        {repo.likes} curtidas
+                        {t("models.hfStats", {
+                          downloads: repo.downloads.toLocaleString(locale),
+                          likes: repo.likes,
+                        })}
                       </div>
                     </button>
                   ))}
@@ -712,17 +722,16 @@ export function ModelsView({
                 <div className="rounded-xl border border-zinc-800 bg-zinc-950/60 p-3 max-h-72 overflow-y-auto space-y-2">
                   {!selectedRepoId ? (
                     <p className="text-xs text-zinc-500 p-2">
-                      Selecione um repositório à esquerda para ver os arquivos
-                      .gguf compatíveis com o seu PC.
+                      {t("models.hfSelectRepo")}
                     </p>
                   ) : loadingFiles ? (
                     <div className="flex items-center gap-2 text-xs text-zinc-400 p-2">
                       <Loader2 className="w-4 h-4 animate-spin" />
-                      Carregando arquivos...
+                      {t("models.hfLoadingFiles")}
                     </div>
                   ) : hfFiles.length === 0 ? (
                     <p className="text-xs text-zinc-500 p-2">
-                      Nenhum arquivo .gguf único encontrado neste repositório.
+                      {t("models.hfNoFiles")}
                     </p>
                   ) : (
                     hfFiles.map((file) => {
@@ -762,7 +771,7 @@ export function ModelsView({
                                 className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-medium bg-indigo-600 hover:bg-indigo-500 text-white cursor-pointer"
                               >
                                 <Download className="w-3 h-3" />
-                                Baixar
+                                {t("models.hfDownload")}
                               </button>
                             )}
                           </div>

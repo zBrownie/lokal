@@ -26,6 +26,7 @@ import {
   type RegistrySkillResult,
   type SkillItem,
 } from "../lib/tauri";
+import { useI18n } from "../lib/i18n";
 
 interface ExtensionsViewProps {
   extensions: ExtensionsOverview | null;
@@ -65,6 +66,7 @@ export function ExtensionsView({
   onUpdated,
   onError,
 }: ExtensionsViewProps) {
+  const { t, locale } = useI18n();
   const [subTab, setSubTab] = useState<SubTab>("skills");
 
   // Estado do formulário de Skill
@@ -100,7 +102,7 @@ export function ExtensionsView({
     return (
       <div className="flex items-center justify-center py-16 text-sm text-zinc-400 gap-2">
         <Loader2 className="w-4 h-4 animate-spin" />
-        Carregando skills e plugins...
+        {t("extensions.loading")}
       </div>
     );
   }
@@ -183,8 +185,8 @@ export function ExtensionsView({
     try {
       const picked = await open({
         multiple: false,
-        title: "Importar arquivo SKILL.md ou .md",
-        filters: [{ name: "Skills Markdown", extensions: ["md"] }],
+        title: t("extensions.importSkillTitle"),
+        filters: [{ name: t("extensions.importSkillFilter"), extensions: ["md"] }],
       });
       if (!picked || Array.isArray(picked)) return;
       const updated = await tauriApi.importSkillFile(picked);
@@ -291,8 +293,8 @@ export function ExtensionsView({
     try {
       const picked = await open({
         multiple: false,
-        title: "Importar manifesto de plugin (.json)",
-        filters: [{ name: "Plugin JSON", extensions: ["json"] }],
+        title: t("extensions.importPluginTitle"),
+        filters: [{ name: t("extensions.importPluginFilter"), extensions: ["json"] }],
       });
       if (!picked || Array.isArray(picked)) return;
       const updated = await tauriApi.importPluginFile(picked);
@@ -328,20 +330,20 @@ export function ExtensionsView({
   const pluginKindBadge = (kind: string) => {
     if (kind === "mcp_http") {
       return {
-        label: "MCP HTTP",
+        label: t("extensions.kindMcp"),
         cls: "bg-fuchsia-500/15 text-fuchsia-300 border-fuchsia-500/30",
         icon: <Plug className="w-3 h-3" />,
       };
     }
     if (kind === "script") {
       return {
-        label: "Script Local",
+        label: t("extensions.kindScript"),
         cls: "bg-amber-500/15 text-amber-300 border-amber-500/30",
         icon: <Terminal className="w-3 h-3" />,
       };
     }
     return {
-      label: "API HTTP",
+      label: t("extensions.kindHttp"),
       cls: "bg-sky-500/15 text-sky-300 border-sky-500/30",
       icon: <Globe className="w-3 h-3" />,
     };
@@ -353,11 +355,10 @@ export function ExtensionsView({
       <section className="rounded-2xl border border-zinc-800 bg-zinc-900/60 p-5 flex flex-wrap items-center justify-between gap-4">
         <div>
           <h2 className="text-lg font-semibold text-white">
-            Skills &amp; Plugins
+            {t("extensions.headerTitle")}
           </h2>
           <p className="text-xs text-zinc-400 mt-0.5">
-            Personalize o comportamento da IA com habilidades (`/atalhos`) e
-            conecte novas ferramentas externas ou locais.
+            {t("extensions.headerDesc")}
           </p>
         </div>
 
@@ -372,7 +373,7 @@ export function ExtensionsView({
             }`}
           >
             <BookOpen className="w-3.5 h-3.5" />
-            Skills ({extensions.skills.length})
+            {t("extensions.tabSkills", { count: extensions.skills.length })}
           </button>
           <button
             type="button"
@@ -384,7 +385,7 @@ export function ExtensionsView({
             }`}
           >
             <Plug className="w-3.5 h-3.5" />
-            Plugins ({extensions.plugins.length})
+            {t("extensions.tabPlugins", { count: extensions.plugins.length })}
           </button>
         </div>
       </section>
@@ -393,13 +394,7 @@ export function ExtensionsView({
       {subTab === "skills" ? (
         <div className="space-y-5">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <p className="text-xs text-zinc-400">
-              Digite <code className="text-indigo-300">/</code> no Chat para
-              usar qualquer skill ativa (ex.:{" "}
-              <code className="text-zinc-200">/resumir</code>,{" "}
-              <code className="text-zinc-200">/revisar</code>), ou marque{" "}
-              <strong className="text-zinc-200">Sempre ativa</strong>.
-            </p>
+            <p className="text-xs text-zinc-400">{t("extensions.skillsHint")}</p>
             <div className="flex items-center gap-2">
               <button
                 type="button"
@@ -407,7 +402,7 @@ export function ExtensionsView({
                 className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-medium border border-zinc-700 bg-zinc-800 hover:bg-zinc-700 text-zinc-100 transition cursor-pointer"
               >
                 <FolderOpen className="w-3.5 h-3.5" />
-                Importar SKILL.md
+                {t("extensions.importSkill")}
               </button>
               <button
                 type="button"
@@ -415,7 +410,7 @@ export function ExtensionsView({
                 className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-medium bg-indigo-600 hover:bg-indigo-500 text-white transition cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5" />
-                Nova Skill
+                {t("extensions.newSkill")}
               </button>
             </div>
           </div>
@@ -425,7 +420,9 @@ export function ExtensionsView({
             <section className="rounded-2xl border border-indigo-500/35 bg-zinc-900/90 p-5 space-y-4">
               <div className="flex items-center justify-between">
                 <h3 className="text-sm font-semibold text-white">
-                  {editingSkill.id ? "Editar Skill" : "Criar nova Skill"}
+                  {editingSkill.id
+                    ? t("extensions.editSkillTitle")
+                    : t("extensions.newSkillTitle")}
                 </h3>
                 <button
                   type="button"
@@ -438,20 +435,22 @@ export function ExtensionsView({
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="space-y-1">
-                  <label className="text-xs text-zinc-400">Nome</label>
+                  <label className="text-xs text-zinc-400">
+                    {t("extensions.skillName")}
+                  </label>
                   <input
                     type="text"
                     value={editingSkill.name}
                     onChange={(e) =>
                       setEditingSkill({ ...editingSkill, name: e.target.value })
                     }
-                    placeholder="Ex.: Especialista em Excel"
+                    placeholder={t("extensions.skillNamePlaceholder")}
                     className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-xs text-zinc-100 focus:outline-none focus:border-indigo-500"
                   />
                 </div>
                 <div className="space-y-1">
                   <label className="text-xs text-zinc-400">
-                    Atalho no Chat (sem /)
+                    {t("extensions.skillTrigger")}
                   </label>
                   <input
                     type="text"
@@ -462,14 +461,16 @@ export function ExtensionsView({
                         trigger: e.target.value,
                       })
                     }
-                    placeholder="Ex.: excel"
+                    placeholder={t("extensions.skillTriggerPlaceholder")}
                     className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-xs text-zinc-100 focus:outline-none focus:border-indigo-500"
                   />
                 </div>
               </div>
 
               <div className="space-y-1">
-                <label className="text-xs text-zinc-400">Descrição curta</label>
+                <label className="text-xs text-zinc-400">
+                  {t("extensions.skillDesc")}
+                </label>
                 <input
                   type="text"
                   value={editingSkill.description}
@@ -479,14 +480,14 @@ export function ExtensionsView({
                       description: e.target.value,
                     })
                   }
-                  placeholder="O que esta habilidade faz..."
+                  placeholder={t("extensions.skillDescPlaceholder")}
                   className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-xs text-zinc-100 focus:outline-none focus:border-indigo-500"
                 />
               </div>
 
               <div className="space-y-1">
                 <label className="text-xs text-zinc-400">
-                  Instruções da Skill (formato SKILL.md)
+                  {t("extensions.skillInstructions")}
                 </label>
                 <textarea
                   rows={5}
@@ -497,7 +498,7 @@ export function ExtensionsView({
                       instructions: e.target.value,
                     })
                   }
-                  placeholder="Descreva passo a passo como a IA deve agir quando esta skill for usada..."
+                  placeholder={t("extensions.skillInstructionsPlaceholder")}
                   className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-xs text-zinc-100 focus:outline-none focus:border-indigo-500 resize-y"
                 />
               </div>
@@ -515,7 +516,7 @@ export function ExtensionsView({
                     }
                     className="rounded border-zinc-700 bg-zinc-950"
                   />
-                  Sempre ativa em todas as conversas (sem precisar digitar /)
+                  {t("extensions.skillAlwaysActiveCheck")}
                 </label>
 
                 <div className="flex items-center gap-2">
@@ -524,7 +525,7 @@ export function ExtensionsView({
                     onClick={() => setEditingSkill(null)}
                     className="px-3.5 py-2 rounded-xl text-xs font-medium border border-zinc-700 bg-zinc-800 text-zinc-200 cursor-pointer"
                   >
-                    Cancelar
+                    {t("extensions.cancel")}
                   </button>
                   <button
                     type="button"
@@ -535,7 +536,7 @@ export function ExtensionsView({
                     {savingSkill && (
                       <Loader2 className="w-3.5 h-3.5 animate-spin" />
                     )}
-                    Salvar Skill
+                    {t("extensions.saveSkill")}
                   </button>
                 </div>
               </div>
@@ -548,12 +549,10 @@ export function ExtensionsView({
               <div>
                 <h3 className="text-xs font-semibold text-indigo-200 flex items-center gap-1.5">
                   <Sparkles className="w-3.5 h-3.5 text-indigo-400" />
-                  Explorar e instalar skills do skills.sh (vercel-labs/skills)
+                  {t("extensions.registryTitle")}
                 </h3>
                 <p className="text-[11px] text-zinc-400 mt-0.5">
-                  Pesquise skills prontas da comunidade (ex.: react, tailwind,
-                  testing, design, sql) ou deixe a IA encontrar sozinha com o
-                  modo Thinking ON.
+                  {t("extensions.registryDesc")}
                 </p>
               </div>
             </div>
@@ -566,7 +565,7 @@ export function ExtensionsView({
                 onKeyDown={(e) => {
                   if (e.key === "Enter") handleSearchRegistry();
                 }}
-                placeholder="Ex.: react performance, tailwind, testing, sql, design..."
+                placeholder={t("extensions.registryPlaceholder")}
                 className="flex-1 rounded-xl border border-zinc-800 bg-zinc-950 px-3.5 py-2 text-xs text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:border-indigo-500"
               />
               <button
@@ -580,7 +579,7 @@ export function ExtensionsView({
                 ) : (
                   <Search className="w-3.5 h-3.5" />
                 )}
-                Buscar
+                {t("extensions.search")}
               </button>
             </div>
 
@@ -602,13 +601,15 @@ export function ExtensionsView({
                           {item.name}
                         </div>
                         <div className="text-[11px] text-zinc-400 truncate">
-                          {item.source} ·{" "}
-                          {item.installs.toLocaleString("pt-BR")} instalações
+                          {t("extensions.registryInstalls", {
+                            source: item.source,
+                            count: item.installs.toLocaleString(locale),
+                          })}
                         </div>
                       </div>
                       {alreadyInstalled ? (
                         <span className="text-[11px] font-medium text-emerald-300 shrink-0">
-                          Instalada
+                          {t("extensions.installed")}
                         </span>
                       ) : (
                         <button
@@ -622,7 +623,7 @@ export function ExtensionsView({
                           ) : (
                             <Download className="w-3 h-3" />
                           )}
-                          Instalar
+                          {t("extensions.install")}
                         </button>
                       )}
                     </div>
@@ -656,7 +657,7 @@ export function ExtensionsView({
                         {sk.alwaysActive && sk.enabled && (
                           <span className="inline-flex items-center gap-1 text-[10px] font-medium px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
                             <Sparkles className="w-2.5 h-2.5" />
-                            Sempre ativa
+                            {t("extensions.alwaysActiveBadge")}
                           </span>
                         )}
                       </div>
@@ -678,7 +679,7 @@ export function ExtensionsView({
                           : "border-zinc-700 bg-zinc-800 text-zinc-400"
                       }`}
                     >
-                      {sk.enabled ? "Ativa" : "Desativada"}
+                      {sk.enabled ? t("extensions.active") : t("extensions.disabled")}
                     </button>
 
                     <button
@@ -687,14 +688,14 @@ export function ExtensionsView({
                       onClick={() =>
                         handleToggleSkill(sk.id, sk.enabled, !sk.alwaysActive)
                       }
-                      title="Injeta esta skill automaticamente no comportamento base de todas as conversas"
+                      title={t("extensions.pinTitle")}
                       className={`px-2.5 py-1 rounded-lg text-[11px] font-medium border transition cursor-pointer disabled:opacity-40 ${
                         sk.alwaysActive
                           ? "border-indigo-500/40 bg-indigo-500/15 text-indigo-200"
                           : "border-zinc-800 bg-zinc-950 text-zinc-400 hover:text-zinc-200"
                       }`}
                     >
-                      {sk.alwaysActive ? "Fixada" : "Fixar"}
+                      {sk.alwaysActive ? t("extensions.pinned") : t("extensions.pin")}
                     </button>
                   </div>
 
@@ -702,7 +703,7 @@ export function ExtensionsView({
                     <button
                       type="button"
                       onClick={() => openEditSkill(sk)}
-                      title="Editar skill"
+                      title={t("extensions.editSkill")}
                       className="p-1.5 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800 cursor-pointer"
                     >
                       <Pencil className="w-3.5 h-3.5" />
@@ -710,7 +711,7 @@ export function ExtensionsView({
                     <button
                       type="button"
                       onClick={() => handleDeleteSkill(sk.id)}
-                      title="Excluir skill"
+                      title={t("extensions.deleteSkill")}
                       className="p-1.5 rounded-lg text-zinc-500 hover:text-rose-400 hover:bg-zinc-800 cursor-pointer"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
@@ -725,10 +726,7 @@ export function ExtensionsView({
         /* ABA PLUGINS */
         <div className="space-y-5">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <p className="text-xs text-zinc-400">
-              Plugins ativos viram ferramentas reais que modelos com{" "}
-              <em>tool calling</em> (Qwen 3, Llama 3, etc.) podem chamar no Chat.
-            </p>
+            <p className="text-xs text-zinc-400">{t("extensions.pluginsHint")}</p>
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
@@ -736,7 +734,7 @@ export function ExtensionsView({
                 className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-medium border border-zinc-700 bg-zinc-800 hover:bg-zinc-700 text-zinc-100 transition cursor-pointer"
               >
                 <FolderOpen className="w-3.5 h-3.5" />
-                Importar .json
+                {t("extensions.importJson")}
               </button>
               <button
                 type="button"
@@ -744,7 +742,7 @@ export function ExtensionsView({
                 className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-medium bg-indigo-600 hover:bg-indigo-500 text-white transition cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5" />
-                Novo Plugin
+                {t("extensions.newPlugin")}
               </button>
             </div>
           </div>
@@ -754,7 +752,9 @@ export function ExtensionsView({
             <section className="rounded-2xl border border-indigo-500/35 bg-zinc-900/90 p-5 space-y-4">
               <div className="flex items-center justify-between">
                 <h3 className="text-sm font-semibold text-white">
-                  {editingPlugin.id ? "Editar Plugin" : "Criar novo Plugin"}
+                  {editingPlugin.id
+                    ? t("extensions.editPluginTitle")
+                    : t("extensions.newPluginTitle")}
                 </h3>
                 <button
                   type="button"
@@ -769,9 +769,9 @@ export function ExtensionsView({
               <div className="flex flex-wrap gap-2">
                 {(
                   [
-                    { id: "http", label: "API HTTP / Webhook" },
-                    { id: "mcp_http", label: "Servidor MCP (HTTP)" },
-                    { id: "script", label: "Script Local (CLI)" },
+                    { id: "http", label: t("extensions.kindOptHttp") },
+                    { id: "mcp_http", label: t("extensions.kindOptMcp") },
+                    { id: "script", label: t("extensions.kindOptScript") },
                   ] as const
                 ).map((opt) => (
                   <button
@@ -800,7 +800,9 @@ export function ExtensionsView({
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="space-y-1">
-                  <label className="text-xs text-zinc-400">Nome do Plugin</label>
+                  <label className="text-xs text-zinc-400">
+                    {t("extensions.pluginName")}
+                  </label>
                   <input
                     type="text"
                     value={editingPlugin.name}
@@ -810,14 +812,14 @@ export function ExtensionsView({
                         name: e.target.value,
                       })
                     }
-                    placeholder="Ex.: Previsão do Tempo"
+                    placeholder={t("extensions.pluginNamePlaceholder")}
                     className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-xs text-zinc-100 focus:outline-none focus:border-indigo-500"
                   />
                 </div>
                 {editingPlugin.kind !== "mcp_http" && (
                   <div className="space-y-1">
                     <label className="text-xs text-zinc-400">
-                      Nome da ferramenta (sem espaços)
+                      {t("extensions.toolName")}
                     </label>
                     <input
                       type="text"
@@ -828,7 +830,7 @@ export function ExtensionsView({
                           toolName: e.target.value,
                         })
                       }
-                      placeholder="Ex.: buscar_clima"
+                      placeholder={t("extensions.toolNamePlaceholder")}
                       className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-xs text-zinc-100 font-mono focus:outline-none focus:border-indigo-500"
                     />
                   </div>
@@ -837,7 +839,7 @@ export function ExtensionsView({
 
               <div className="space-y-1">
                 <label className="text-xs text-zinc-400">
-                  Descrição (a IA lê isso para saber quando usar o plugin)
+                  {t("extensions.pluginDesc")}
                 </label>
                 <input
                   type="text"
@@ -848,7 +850,7 @@ export function ExtensionsView({
                       description: e.target.value,
                     })
                   }
-                  placeholder="Ex.: Consulta a previsão do tempo atual para qualquer cidade"
+                  placeholder={t("extensions.pluginDescPlaceholder")}
                   className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-xs text-zinc-100 focus:outline-none focus:border-indigo-500"
                 />
               </div>
@@ -858,7 +860,9 @@ export function ExtensionsView({
                 <div className="space-y-3">
                   <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
                     <div className="space-y-1">
-                      <label className="text-xs text-zinc-400">Método</label>
+                      <label className="text-xs text-zinc-400">
+                        {t("extensions.httpMethod")}
+                      </label>
                       <select
                         value={editingPlugin.httpMethod ?? "GET"}
                         onChange={(e) =>
@@ -876,8 +880,7 @@ export function ExtensionsView({
                     </div>
                     <div className="sm:col-span-3 space-y-1">
                       <label className="text-xs text-zinc-400">
-                        URL (use {"{{parametro}}"} para valores preenchidos pela
-                        IA)
+                        {t("extensions.httpUrl")}
                       </label>
                       <input
                         type="text"
@@ -897,8 +900,7 @@ export function ExtensionsView({
                   {editingPlugin.httpMethod === "POST" && (
                     <div className="space-y-1">
                       <label className="text-xs text-zinc-400">
-                        Corpo JSON opcional (deixe vazio para enviar todos os
-                        parâmetros)
+                        {t("extensions.httpBody")}
                       </label>
                       <textarea
                         rows={2}
@@ -917,13 +919,13 @@ export function ExtensionsView({
 
                   <div className="space-y-1">
                     <label className="text-xs text-zinc-400">
-                      Header Authorization opcional (ex.: Bearer seu_token)
+                      {t("extensions.authHeader")}
                     </label>
                     <input
                       type="password"
                       value={authHeader}
                       onChange={(e) => setAuthHeader(e.target.value)}
-                      placeholder="Opcional"
+                      placeholder={t("extensions.optionalPlaceholder")}
                       className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-xs text-zinc-100 focus:outline-none focus:border-indigo-500"
                     />
                   </div>
@@ -934,7 +936,7 @@ export function ExtensionsView({
                 <div className="space-y-3">
                   <div className="space-y-1">
                     <label className="text-xs text-zinc-400">
-                      Endpoint MCP (HTTP JSON-RPC 2.0)
+                      {t("extensions.mcpEndpoint")}
                     </label>
                     <input
                       type="text"
@@ -951,20 +953,18 @@ export function ExtensionsView({
                   </div>
                   <div className="space-y-1">
                     <label className="text-xs text-zinc-400">
-                      Header Authorization opcional
+                      {t("extensions.mcpAuthHeader")}
                     </label>
                     <input
                       type="password"
                       value={authHeader}
                       onChange={(e) => setAuthHeader(e.target.value)}
-                      placeholder="Opcional"
+                      placeholder={t("extensions.optionalPlaceholder")}
                       className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-xs text-zinc-100 focus:outline-none focus:border-indigo-500"
                     />
                   </div>
                   <p className="text-[11px] text-zinc-400">
-                    Após salvar, clique em <strong>Sincronizar MCP</strong> no
-                    card para descobrir automaticamente todas as ferramentas do
-                    servidor.
+                    {t("extensions.mcpSyncHint")}
                   </p>
                 </div>
               )}
@@ -974,7 +974,7 @@ export function ExtensionsView({
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                     <div className="space-y-1">
                       <label className="text-xs text-zinc-400">
-                        Executável / Comando
+                        {t("extensions.scriptCommand")}
                       </label>
                       <input
                         type="text"
@@ -991,7 +991,7 @@ export function ExtensionsView({
                     </div>
                     <div className="sm:col-span-2 space-y-1">
                       <label className="text-xs text-zinc-400">
-                        Argumentos (separados por espaço; suporta {"{{param}}"})
+                        {t("extensions.scriptArgs")}
                       </label>
                       <input
                         type="text"
@@ -1003,8 +1003,7 @@ export function ExtensionsView({
                     </div>
                   </div>
                   <p className="text-[11px] text-amber-300/90">
-                    Por segurança, scripts locais sempre pedem sua aprovação no
-                    Chat antes de rodar (limite de 15s por execução).
+                    {t("extensions.scriptSecurity")}
                   </p>
                 </div>
               )}
@@ -1014,7 +1013,7 @@ export function ExtensionsView({
                 <div className="space-y-2">
                   <div className="flex items-center justify-between">
                     <label className="text-xs font-medium text-zinc-300">
-                      Parâmetros que a IA preenche
+                      {t("extensions.paramsTitle")}
                     </label>
                     <button
                       type="button"
@@ -1034,7 +1033,7 @@ export function ExtensionsView({
                       }
                       className="text-xs text-indigo-400 hover:text-indigo-300 cursor-pointer"
                     >
-                      + Adicionar parâmetro
+                      {t("extensions.addParam")}
                     </button>
                   </div>
 
@@ -1049,7 +1048,7 @@ export function ExtensionsView({
                         onChange={(e) =>
                           updatePluginParam(idx, { name: e.target.value })
                         }
-                        placeholder="nome (ex: cep)"
+                        placeholder={t("extensions.paramNamePlaceholder")}
                         className="sm:col-span-3 rounded-lg border border-zinc-800 bg-zinc-950 px-2.5 py-1.5 text-xs text-zinc-100 font-mono"
                       />
                       <select
@@ -1059,9 +1058,9 @@ export function ExtensionsView({
                         }
                         className="sm:col-span-2 rounded-lg border border-zinc-800 bg-zinc-950 px-2 py-1.5 text-xs text-zinc-100"
                       >
-                        <option value="string">texto</option>
-                        <option value="number">número</option>
-                        <option value="boolean">sim/não</option>
+                        <option value="string">{t("extensions.paramTypeString")}</option>
+                        <option value="number">{t("extensions.paramTypeNumber")}</option>
+                        <option value="boolean">{t("extensions.paramTypeBoolean")}</option>
                       </select>
                       <input
                         type="text"
@@ -1071,7 +1070,7 @@ export function ExtensionsView({
                             description: e.target.value,
                           })
                         }
-                        placeholder="Explicação para a IA"
+                        placeholder={t("extensions.paramDescPlaceholder")}
                         className="sm:col-span-6 rounded-lg border border-zinc-800 bg-zinc-950 px-2.5 py-1.5 text-xs text-zinc-100"
                       />
                       <button
@@ -1109,7 +1108,7 @@ export function ExtensionsView({
                       })
                     }
                   />
-                  Pedir minha aprovação no Chat antes de executar
+                  {t("extensions.requireApproval")}
                 </label>
 
                 <div className="flex items-center gap-2">
@@ -1118,7 +1117,7 @@ export function ExtensionsView({
                     onClick={() => setEditingPlugin(null)}
                     className="px-3.5 py-2 rounded-xl text-xs font-medium border border-zinc-700 bg-zinc-800 text-zinc-200 cursor-pointer"
                   >
-                    Cancelar
+                    {t("extensions.cancel")}
                   </button>
                   <button
                     type="button"
@@ -1129,7 +1128,7 @@ export function ExtensionsView({
                     {savingPlugin && (
                       <Loader2 className="w-3.5 h-3.5 animate-spin" />
                     )}
-                    Salvar Plugin
+                    {t("extensions.savePlugin")}
                   </button>
                 </div>
               </div>
@@ -1165,7 +1164,7 @@ export function ExtensionsView({
                           {(pl.requiresApproval || pl.kind === "script") && (
                             <span className="inline-flex items-center gap-1 text-[10px] text-amber-300">
                               <ShieldCheck className="w-3 h-3" />
-                              Pede aprovação
+                              {t("extensions.asksApproval")}
                             </span>
                           )}
                         </div>
@@ -1178,7 +1177,7 @@ export function ExtensionsView({
                     {pl.kind === "mcp_http" ? (
                       <div className="text-[11px] text-zinc-400 flex items-center justify-between gap-2 bg-zinc-950/70 border border-zinc-800/80 rounded-xl px-3 py-2">
                         <span className="truncate font-mono">
-                          {pl.mcpTools.length} ferramenta(s) sincronizada(s)
+                          {t("extensions.mcpToolsCount", { count: pl.mcpTools.length })}
                         </span>
                         <button
                           type="button"
@@ -1191,7 +1190,7 @@ export function ExtensionsView({
                               syncingMcpId === pl.id ? "animate-spin" : ""
                             }`}
                           />
-                          Sincronizar MCP
+                          {t("extensions.syncMcp")}
                         </button>
                       </div>
                     ) : (
@@ -1212,14 +1211,16 @@ export function ExtensionsView({
                           : "border-zinc-700 bg-zinc-800 text-zinc-400 hover:text-zinc-200"
                       }`}
                     >
-                      {pl.enabled ? "Ativo" : "Ativar plugin"}
+                      {pl.enabled
+                        ? t("extensions.pluginActive")
+                        : t("extensions.enablePlugin")}
                     </button>
 
                     <div className="flex items-center gap-1">
                       <button
                         type="button"
                         onClick={() => openEditPlugin(pl)}
-                        title="Editar plugin"
+                        title={t("extensions.editPlugin")}
                         className="p-1.5 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800 cursor-pointer"
                       >
                         <Pencil className="w-3.5 h-3.5" />
@@ -1227,7 +1228,7 @@ export function ExtensionsView({
                       <button
                         type="button"
                         onClick={() => handleDeletePlugin(pl.id)}
-                        title="Excluir plugin"
+                        title={t("extensions.deletePlugin")}
                         className="p-1.5 rounded-lg text-zinc-500 hover:text-rose-400 hover:bg-zinc-800 cursor-pointer"
                       >
                         <Trash2 className="w-3.5 h-3.5" />

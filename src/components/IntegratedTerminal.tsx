@@ -9,6 +9,7 @@ import {
   X,
 } from "lucide-react";
 import { tauriApi } from "../lib/tauri";
+import { useI18n } from "../lib/i18n";
 
 interface IntegratedTerminalProps {
   visible: boolean;
@@ -27,6 +28,7 @@ export function IntegratedTerminal({
   visible,
   onClose,
 }: IntegratedTerminalProps) {
+  const { t } = useI18n();
   const [chunks, setChunks] = useState<TermChunk[]>([]);
   const [command, setCommand] = useState("");
   const [history, setHistory] = useState<string[]>([]);
@@ -80,7 +82,7 @@ export function IntegratedTerminal({
     if (!started) {
       setStarted(true);
       tauriApi.startTerminal().catch((err) => {
-        appendChunk("stderr", `Erro ao iniciar terminal: ${String(err)}\n`);
+        appendChunk("stderr", `${t("terminal.startError", { error: String(err) })}\n`);
       });
     }
 
@@ -154,7 +156,7 @@ export function IntegratedTerminal({
     try {
       await tauriApi.restartTerminal();
     } catch (err) {
-      appendChunk("stderr", `Erro ao reiniciar terminal: ${String(err)}\n`);
+      appendChunk("stderr", `${t("terminal.restartError", { error: String(err) })}\n`);
     } finally {
       setRestarting(false);
       inputRef.current?.focus();
@@ -205,7 +207,7 @@ export function IntegratedTerminal({
       <div
         role="separator"
         aria-orientation="horizontal"
-        title="Arraste para aumentar ou diminuir o terminal"
+        title={t("terminal.dragHeight")}
         onMouseDown={(e) => {
           e.preventDefault();
           dragStartRef.current = { y: e.clientY, initialHeight: height };
@@ -221,7 +223,7 @@ export function IntegratedTerminal({
         <div className="flex items-center gap-2 text-xs">
           <Terminal className="w-3.5 h-3.5 text-emerald-400" />
           <span className="font-semibold text-zinc-200">
-            Terminal (PowerShell)
+            {t("terminal.title")}
           </span>
           <kbd className="text-[10px] px-1.5 py-0.5 rounded bg-zinc-900 border border-zinc-800 text-zinc-400 font-mono">
             Ctrl+J
@@ -232,7 +234,7 @@ export function IntegratedTerminal({
           <button
             type="button"
             onClick={() => setChunks([])}
-            title="Limpar saída (Ctrl+L)"
+            title={t("terminal.clearOutput")}
             className="p-1.5 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800 transition cursor-pointer"
           >
             <Trash2 className="w-3.5 h-3.5" />
@@ -242,7 +244,7 @@ export function IntegratedTerminal({
             type="button"
             disabled={restarting}
             onClick={handleRestart}
-            title="Interromper processo e reiniciar sessão"
+            title={t("terminal.restartSession")}
             className="p-1.5 rounded-lg text-zinc-400 hover:text-amber-300 hover:bg-zinc-800 disabled:opacity-40 transition cursor-pointer"
           >
             <RotateCcw
@@ -261,7 +263,7 @@ export function IntegratedTerminal({
                 setHeight(Math.floor(window.innerHeight * 0.6));
               }
             }}
-            title={maximized ? "Restaurar altura" : "Expandir terminal"}
+            title={maximized ? t("terminal.restoreHeight") : t("terminal.expand")}
             className="p-1.5 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800 transition cursor-pointer"
           >
             {maximized ? (
@@ -274,7 +276,7 @@ export function IntegratedTerminal({
           <button
             type="button"
             onClick={onClose}
-            title="Fechar terminal (Ctrl+J)"
+            title={t("terminal.close")}
             className="p-1.5 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800 transition cursor-pointer"
           >
             <X className="w-3.5 h-3.5" />
@@ -291,13 +293,7 @@ export function IntegratedTerminal({
         className="flex-1 min-h-0 overflow-y-auto px-4 py-2.5 font-mono text-xs leading-relaxed select-text"
       >
         {chunks.length === 0 ? (
-          <div className="text-zinc-600">
-            Digite qualquer comando PowerShell abaixo (ex.:{" "}
-            <code className="text-zinc-400">dir</code>,{" "}
-            <code className="text-zinc-400">git status</code>,{" "}
-            <code className="text-zinc-400">npm run dev</code>). Use ↑/↓ para
-            histórico e Ctrl+L para limpar.
-          </div>
+          <div className="text-zinc-600">{t("terminal.emptyHint")}</div>
         ) : (
           <pre className="whitespace-pre-wrap break-words font-mono m-0">
             {chunks.map((c) => (
@@ -330,7 +326,7 @@ export function IntegratedTerminal({
           value={command}
           onChange={(e) => setCommand(e.target.value)}
           onKeyDown={handleKeyDown}
-          placeholder="Digite um comando e aperte Enter..."
+          placeholder={t("terminal.placeholder")}
           spellCheck={false}
           className="flex-1 bg-transparent text-zinc-100 placeholder:text-zinc-600 focus:outline-none"
         />
@@ -338,11 +334,11 @@ export function IntegratedTerminal({
           type="button"
           onClick={handleRunCommand}
           disabled={!command.trim()}
-          title="Executar comando (Enter)"
+          title={t("terminal.runTitle")}
           className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-zinc-800 hover:bg-zinc-700 disabled:opacity-40 text-[11px] text-zinc-200 font-sans transition cursor-pointer"
         >
           <CornerDownLeft className="w-3 h-3" />
-          Executar
+          {t("terminal.run")}
         </button>
       </div>
     </div>

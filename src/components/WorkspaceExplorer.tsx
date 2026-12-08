@@ -22,6 +22,7 @@ import {
   type WorkspaceFileContent,
   type WorkspaceNode,
 } from "../lib/tauri";
+import { useI18n } from "../lib/i18n";
 
 interface WorkspaceExplorerProps {
   workspaceDir: string;
@@ -83,6 +84,7 @@ export function WorkspaceExplorer({
   onClose,
   onError,
 }: WorkspaceExplorerProps) {
+  const { t } = useI18n();
   const [tree, setTree] = useState<WorkspaceNode[]>([]);
   const [loadingTree, setLoadingTree] = useState(true);
   const [expandedDirs, setExpandedDirs] = useState<Set<string>>(new Set());
@@ -501,7 +503,7 @@ export function WorkspaceExplorer({
           </span>
           {mark && (
             <span className="text-[9px] font-semibold uppercase px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 shrink-0">
-              {mark === "new" ? "novo" : "edit"}
+              {mark === "new" ? t("explorer.newBadge") : t("explorer.editBadge")}
             </span>
           )}
         </button>
@@ -529,7 +531,7 @@ export function WorkspaceExplorer({
       <div
         role="separator"
         aria-orientation="vertical"
-        title="Arraste para aumentar ou diminuir a largura"
+        title={t("explorer.dragWidth")}
         onMouseDown={(e) => {
           e.preventDefault();
           dragStartRef.current = {
@@ -566,7 +568,7 @@ export function WorkspaceExplorer({
           >
             <FolderOpen className="w-3.5 h-3.5 text-amber-400 shrink-0" />
             <span data-tauri-drag-region className="truncate">
-              Explorer
+              {t("explorer.title")}
             </span>
           </div>
 
@@ -574,7 +576,7 @@ export function WorkspaceExplorer({
             <button
               type="button"
               onClick={() => setCreatingFile((v) => !v)}
-              title="Novo arquivo"
+              title={t("explorer.newFile")}
               className="p-1 rounded hover:bg-zinc-800 text-zinc-400 hover:text-white cursor-pointer"
             >
               <FilePlus className="w-3.5 h-3.5" />
@@ -582,7 +584,7 @@ export function WorkspaceExplorer({
             <button
               type="button"
               onClick={() => refreshTree(false)}
-              title="Atualizar arquivos"
+              title={t("explorer.refreshFiles")}
               className="p-1 rounded hover:bg-zinc-800 text-zinc-400 hover:text-white cursor-pointer"
             >
               <RefreshCw
@@ -592,7 +594,7 @@ export function WorkspaceExplorer({
             <button
               type="button"
               onClick={onClose}
-              title="Fechar Explorer"
+              title={t("explorer.close")}
               className="p-1 rounded hover:bg-zinc-800 text-zinc-400 hover:text-white cursor-pointer"
             >
               <X className="w-3.5 h-3.5" />
@@ -612,7 +614,7 @@ export function WorkspaceExplorer({
                 if (e.key === "Enter") handleCreateNewFile();
                 if (e.key === "Escape") setCreatingFile(false);
               }}
-              placeholder="ex: src/app.ts"
+              placeholder={t("explorer.newFilePlaceholder")}
               className="flex-1 min-w-0 rounded-lg border border-zinc-700 bg-zinc-950 px-2 py-1 text-[11px] text-zinc-100 font-mono focus:outline-none focus:border-indigo-500"
             />
             <button
@@ -620,7 +622,7 @@ export function WorkspaceExplorer({
               onClick={handleCreateNewFile}
               className="px-2 py-1 rounded-lg text-[11px] font-medium bg-indigo-600 hover:bg-indigo-500 text-white cursor-pointer"
             >
-              Criar
+              {t("explorer.create")}
             </button>
           </div>
         )}
@@ -630,12 +632,11 @@ export function WorkspaceExplorer({
           {loadingTree && tree.length === 0 ? (
             <div className="flex items-center gap-2 text-xs text-zinc-500 p-3">
               <Loader2 className="w-3.5 h-3.5 animate-spin" />
-              Lendo pasta...
+              {t("explorer.readingFolder")}
             </div>
           ) : tree.length === 0 ? (
             <p className="text-[11px] text-zinc-500 p-3 text-center">
-              Pasta vazia. Quando a IA criar arquivos aqui, eles aparecerão
-              automaticamente.
+              {t("explorer.emptyFolder")}
             </p>
           ) : (
             renderNodes(tree)
@@ -648,7 +649,7 @@ export function WorkspaceExplorer({
         <div
           role="separator"
           aria-orientation="vertical"
-          title="Arraste para redimensionar a árvore de arquivos"
+          title={t("explorer.dragTree")}
           onMouseDown={(e) => {
             e.preventDefault();
             dragStartRef.current = {
@@ -697,7 +698,7 @@ export function WorkspaceExplorer({
                       </span>
                       {tabDirty && (
                         <span
-                          title="Alterações não salvas"
+                          title={t("explorer.unsavedChanges")}
                           className="w-1.5 h-1.5 rounded-full bg-amber-400"
                         />
                       )}
@@ -727,7 +728,7 @@ export function WorkspaceExplorer({
                   );
                 }
               }}
-              title={editorExpanded ? "Reduzir editor" : "Expandir editor"}
+              title={editorExpanded ? t("explorer.shrinkEditor") : t("explorer.expandEditor")}
               className="p-1 rounded hover:bg-zinc-800 text-zinc-400 hover:text-white shrink-0 cursor-pointer"
             >
               {editorExpanded ? (
@@ -751,7 +752,7 @@ export function WorkspaceExplorer({
               <button
                 type="button"
                 onClick={handleCopyActiveCode}
-                title="Copiar código"
+                title={t("explorer.copyCode")}
                 className="inline-flex items-center gap-1 px-2 py-1 rounded-md border border-zinc-800 bg-zinc-900 hover:bg-zinc-800 text-zinc-300 cursor-pointer"
               >
                 {copiedCode ? (
@@ -764,7 +765,7 @@ export function WorkspaceExplorer({
               <button
                 type="button"
                 onClick={handleReloadActiveFile}
-                title="Recarregar do disco"
+                title={t("explorer.reloadFromDisk")}
                 className="inline-flex items-center gap-1 px-2 py-1 rounded-md border border-zinc-800 bg-zinc-900 hover:bg-zinc-800 text-zinc-300 cursor-pointer"
               >
                 <RefreshCw
@@ -776,7 +777,7 @@ export function WorkspaceExplorer({
                 type="button"
                 disabled={!isDirty || savingFile}
                 onClick={handleSaveActiveFile}
-                title="Salvar alterações (Ctrl+S)"
+                title={t("explorer.saveChangesTitle")}
                 className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md font-medium transition cursor-pointer disabled:opacity-40 ${
                   savedFeedback
                     ? "bg-emerald-600 text-white"
@@ -790,7 +791,7 @@ export function WorkspaceExplorer({
                 ) : (
                   <Save className="w-3 h-3" />
                 )}
-                <span>{savedFeedback ? "Salvo" : "Salvar"}</span>
+                <span>{savedFeedback ? t("explorer.saved") : t("explorer.save")}</span>
               </button>
             </div>
           </div>
