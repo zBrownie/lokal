@@ -72,9 +72,11 @@ function updateChangelog(filePath, nextVersion) {
   if (raw.includes(header)) return;
 
   const today = new Date().toISOString().slice(0, 10);
-  const newSection = `## [${nextVersion}] - ${today}\n\n### Alterado\n- Atualização de versão para v${nextVersion}.\n\n`;
+  const newSection = `## [${nextVersion}] - ${today}\n\n### Changed\n- Version bump to v${nextVersion}.\n\n`;
 
-  const unreleasedMarker = "## [Não lançado]";
+  const unreleasedMarker = raw.includes("## [Unreleased]")
+    ? "## [Unreleased]"
+    : "## [Não lançado]";
   if (raw.includes(unreleasedMarker)) {
     const idx = raw.indexOf("\n## [", raw.indexOf(unreleasedMarker) + unreleasedMarker.length);
     if (idx !== -1) {

@@ -1,35 +1,35 @@
-# Política de Segurança — Lokal
+# Security Policy — Lokal
 
-## Privacidade e Execução Local
+## Privacy & Local Execution
 
-O **Lokal** foi projetado para rodar modelos de linguagem (GGUF) **100% localmente** no seu computador usando [`llama.cpp`](https://github.com/ggml-org/llama.cpp):
+**Lokal** is designed to run language models (GGUF) **100% locally** on your computer using [`llama.cpp`](https://github.com/ggml-org/llama.cpp):
 
-- O servidor local `llama-server` escuta exclusivamente em `127.0.0.1` (loopback) com chave `--api-key` aleatória (UUID v4) gerada a cada sessão.
-- Conversas, anexos, modelos e skills permanecem armazenados localmente em `%LOCALAPPDATA%\com.lokal.app`.
-- Conexões externas ocorrem apenas quando você solicita explicitamente:
-  - Download ou atualização do motor `llama.cpp` (GitHub Releases);
-  - Busca ou download de modelos (Hugging Face);
-  - Busca ou instalação de skills (`skills.sh` / GitHub);
-  - Ferramenta **Pesquisa Web / Leitura de páginas** (quando ativada no chat);
-  - Plugins **HTTP** ou **MCP HTTP** habilitados pelo usuário.
+- The local `llama-server` listens exclusively on `127.0.0.1` (loopback) by default with a random `--api-key` (UUID v4) generated or persisted locally.
+- Conversations, attachments, models, and skills remain stored locally under `%LOCALAPPDATA%\com.lokal.app`.
+- Outbound network connections only occur when you explicitly request them:
+  - Downloading or updating the `llama.cpp` engine (GitHub Releases);
+  - Searching or downloading models (Hugging Face);
+  - Searching or installing skills (`skills.sh` / GitHub);
+  - **Web Search / Fetch Webpage** tool (when enabled in chat);
+  - **HTTP** or **MCP HTTP** plugins enabled by the user.
 
-## Controles de Segurança Embutidos
+## Built-in Security Controls
 
-- **Content Security Policy (CSP):** restritiva no WebView Tauri para mitigar XSS.
-- **Sanitização de links Markdown:** bloqueia esquemas não seguros como `javascript:` e `file:`.
-- **Proteção contra SSRF:** `fetch_webpage` bloqueia endereços locais/privados (`127.0.0.1`, redes RFC 1918, link-local), inclusive em redirecionamentos HTTP.
-- **Sandbox de pasta vinculada:** leitura e edição de arquivos validam o caminho canônico e bloqueiam *path traversal* (`..`).
-- **Prevenção contra Zip Slip:** extração dos pacotes do motor grava apenas nomes de arquivos no diretório dedicado.
+- **Content Security Policy (CSP):** restrictive policy in the Tauri WebView to mitigate XSS.
+- **Markdown link sanitization:** blocks unsafe URI schemes such as `javascript:` and `file:`.
+- **SSRF protection:** `fetch_webpage` blocks local/private addresses (`127.0.0.1`, RFC 1918 networks, link-local), including across HTTP redirects.
+- **Linked-folder sandbox:** file reads and edits validate canonical paths and block path traversal (`..`).
+- **Zip Slip prevention:** engine archive extraction writes only sanitized filenames inside the target directory.
 
-## Avisos Importantes de Uso
+## Important Usage Notices
 
-- **Modo YOLO e Terminal Integrado:** o modo **YOLO** permite que o modelo execute comandos PowerShell e edite arquivos sem confirmação prévia. Utilize-o apenas em pastas de projeto onde você confia nas ações automatizadas e possua backup/Git.
-- **Plugins `script` e Skills de terceiros:** plugins do tipo **Script Local** executam comandos no seu sistema operacional, e skills instruem o comportamento do modelo. Importe apenas arquivos JSON/`SKILL.md` de fontes confiáveis.
+- **YOLO Mode & Integrated Terminal:** **YOLO** mode allows the model to run PowerShell commands and edit files without prior confirmation. Use it only in project folders where you trust automated actions and have backups or Git version control.
+- **`script` Plugins & Third-Party Skills:** **Local Script** plugins execute commands on your operating system, and skills guide model behavior. Only import JSON/`SKILL.md` files from trusted sources.
 
-## Como Reportar uma Vulnerabilidade
+## Reporting a Vulnerability
 
-Se encontrar uma falha de segurança no Lokal:
+If you discover a security vulnerability in Lokal:
 
-1. **Não** abra uma issue pública com detalhes exploráveis.
-2. Utilize a aba **Security → Advisories** (Private Vulnerability Reporting) do repositório no GitHub ou entre em contato diretamente pelo e-mail: `bru.nomoraes@hotmail.com`.
-3. Inclua passos para reproduzir, versão afetada e impacto estimado.
+1. **Do not** open a public issue with exploitable details.
+2. Use the **Security → Advisories** (Private Vulnerability Reporting) tab in the GitHub repository, or contact directly by email: `bru.nomoraes@hotmail.com`.
+3. Include steps to reproduce, the affected version, and the estimated impact.
