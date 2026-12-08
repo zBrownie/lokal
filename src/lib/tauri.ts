@@ -72,6 +72,7 @@ export interface ApiSettings {
   lastModelPath: string | null;
   lastCtxSize: number | null;
   lastGpuLayers: number | null;
+  language: string;
 }
 
 export interface ApiUsageStats {
@@ -425,6 +426,8 @@ export const tauriApi = {
     invoke<ApiSettings>("set_keep_running_in_tray", { keep }),
   setAutoLoadLastModel: (enabled: boolean) =>
     invoke<ApiSettings>("set_auto_load_last_model", { enabled }),
+  setAppLanguage: (language: string) =>
+    invoke<ApiSettings>("set_app_language", { language }),
   getApiUsage: () => invoke<ApiUsageStats>("get_api_usage"),
   resetApiUsage: () => invoke<ApiUsageStats>("reset_api_usage"),
   onApiUsageUpdated: (
