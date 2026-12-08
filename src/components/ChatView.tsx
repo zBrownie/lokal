@@ -674,6 +674,7 @@ export function ChatView({
   const [pendingApproval, setPendingApproval] =
     useState<PendingToolApproval | null>(null);
   const [hitRoundLimit, setHitRoundLimit] = useState(false);
+  const [toolsFallbackWarning, setToolsFallbackWarning] = useState(false);
   const [lastCheckpoint, setLastCheckpoint] = useState<TurnCheckpoint | null>(
     null
   );
@@ -1217,6 +1218,7 @@ export function ChatView({
 
     setContextOverflow(null);
     setHitRoundLimit(false);
+    setToolsFallbackWarning(false);
     setLastCheckpoint(null);
     const { activeMessages, summaryFromReset } =
       getActiveContextSlice(historyMessages);
@@ -1234,7 +1236,7 @@ export function ChatView({
         ? "\n\n[MODO PLANO — SOMENTE LEITURA] NÃO edite nem crie arquivos e NÃO tente rodar comandos no terminal. Analise o pedido (e os arquivos da pasta se houver) e entregue um plano claro e estruturado passo a passo (objetivo, arquivos envolvidos, etapas e riscos). Aguarde o usuário mudar para o Modo Editar ou YOLO para executar."
         : permissionMode === "yolo"
           ? "\n\n[MODO YOLO — AUTONOMIA TOTAL] Você tem permissão total para executar o plano ou pedido diretamente: editar/criar arquivos na pasta vinculada, rodar comandos no PowerShell (run_terminal_command), instalar skills e usar plugins sem precisar pedir confirmação."
-          : "\n\n[MODO EDITAR] Leia qualquer plano já definido nesta conversa (ou o pedido atual do usuário) e execute diretamente editando e criando arquivos na pasta vinculada usando edit_workspace_file e save_workspace_file.";
+          : "\n\n[MODO EDITAR] Leia qualquer plano já definido nesta conversa (ou o pedido atual do usuário) e execute diretamente editando e criando arquivos na pasta vinculada usando as ferramentas `edit_workspace_file` e `save_workspace_file` (que já cria subpastas automaticamente, ex.: `docs/plano.md`). NÃO responda com instruções manuais ou comandos de terminal como `mkdir`, `touch`, `cat` ou `code` para o usuário executar; chame `save_workspace_file` ou `edit_workspace_file` diretamente.";
 
     const summaryHint = summaryFromReset
       ? `\n\nResumo do contexto anterior desta conversa:\n${summaryFromReset}`
@@ -1421,6 +1423,9 @@ export function ChatView({
             onUpdate: (upd) => {
               latestUpdate = upd;
               setLiveDraft(upd);
+            },
+            onToolsFallback: () => {
+              setToolsFallbackWarning(true);
             },
           });
 
@@ -2601,6 +2606,27 @@ export function ChatView({
                     <X className="w-4 h-4" />
                   </button>
                 </div>
+              </div>
+            )}
+
+            {toolsFallbackWarning && (
+              <div className="rounded-xl border border-amber-500/35 bg-amber-500/10 px-4 py-2.5 flex items-center justify-between gap-3 text-xs text-amber-100">
+                <div className="space-y-0.5">
+                  <div className="font-semibold text-amber-200">
+                    {t("chat.toolsFallbackBanner")}
+                  </div>
+                  <div className="text-amber-200/80">
+                    {t("chat.toolsFallbackHint")}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setToolsFallbackWarning(false)}
+                  className="p-1 rounded-lg text-amber-300 hover:text-white cursor-pointer shrink-0"
+                  aria-label={t("chat.dismiss")}
+                >
+                  <X className="w-4 h-4" />
+                </button>
               </div>
             )}
 

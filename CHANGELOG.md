@@ -25,6 +25,14 @@ Este projeto segue o padrão [Versionamento Semântico (SemVer)](https://semver.
 
 
 
+
+## [0.5.1] - 2026-12-08
+
+### Alterado
+- Exibe aviso na interface quando o modelo/template rejeita o envio de ferramentas (`tools`) e cai no fallback somente texto.
+- Reforça o prompt de sistema do modo **Editar** para instruir o uso direto de `save_workspace_file` e evitar respostas com comandos manuais (`mkdir`, `touch`, etc.).
+- Atualização de versão para v0.5.1.
+
 ## [0.5.0] - 2026-12-08
 
 ### Alterado

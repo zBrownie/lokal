@@ -338,6 +338,8 @@
     "checkpointBanner": "Checkpoint: {{count}} file(s) modified in the last response.",
     "undoChanges": "Undo changes",
     "roundLimitBanner": "The assistant reached the 25-step limit for this response.",
+    "toolsFallbackBanner": "This model/template rejected tool definitions and fell back to text-only mode.",
+    "toolsFallbackHint": "To edit files or run tools automatically, switch to a model with tool calling support (e.g. Qwen 3).",
     "continueTask": "Continue task",
     "continuePrompt": "Continue from where you left off and finish the task.",
     "overflowTitle": "This PDF/chat exceeded current memory ({{ctx}}K)",

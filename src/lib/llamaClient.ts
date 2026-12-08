@@ -55,6 +55,7 @@ export interface StreamChatParams {
   topP: number;
   signal: AbortSignal;
   onUpdate: (update: StreamUpdate) => void;
+  onToolsFallback?: (reason: string) => void;
 }
 
 function splitInlineThinkTags(raw: string): {
@@ -239,6 +240,7 @@ export async function streamChatCompletion(
       lower.includes("tool") ||
       resp.status === 501
     ) {
+      params.onToolsFallback?.(peekText.trim() || `HTTP ${resp.status}`);
       resp = await sendRequest(false);
     }
   }
