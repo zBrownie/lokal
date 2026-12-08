@@ -1,4 +1,4 @@
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::{Component, Path, PathBuf};
 use std::time::UNIX_EPOCH;
@@ -322,4 +322,58 @@ pub async fn create_workspace_entry(
     })
     .await
     .map_err(|e| format!("Erro interno ao criar item: {e}"))?
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SnapshotFile {
+    pub relative_path: String,
+    pub existed: bool,
+    pub previous_content: String,
+}
+
+pub async fn restore_workspace_snapshot(
+    workspace_dir: String,
+    files: Vec<SnapshotFile>,
+) -> Result<usize, String> {
+    tokio::task::spawn_blocking(move || {
+        let root = canonical_root(&workspace_dir)?;
+        let mut restored = 0usize;
+
+        for item in files {
+            let clean_rel = sanitize_rel(&item.relative_path)?;
+            if clean_rel.as_os_str().is_empty() {
+                continue;
+            }
+            let target = root.join(&clean_rel);
+
+            if item.existed {
+                if let Some(parent) = target.parent() {
+                    fs::create_dir_all(parent)
+                        .map_err(|e| format!("Erro ao recriar pasta destino: {e}"))?;
+                    let canon_parent = fs::canonicalize(parent)
+                        .map_err(|e| format!("Erro ao validar pasta destino: {e}"))?;
+                    if !canon_parent.starts_with(&root) {
+                        return Err("Destino bloqueado fora da pasta autorizada.".to_string());
+                    }
+                }
+                fs::write(&target, &item.previous_content)
+                    .map_err(|e| format!("Erro ao restaurar {}: {e}", item.relative_path))?;
+                restored += 1;
+            } else if target.exists() && target.is_file() {
+                let canon_target = fs::canonicalize(&target)
+                    .map_err(|e| format!("Erro ao validar arquivo criado: {e}"))?;
+                if !canon_target.starts_with(&root) {
+                    return Err("Destino bloqueado fora da pasta autorizada.".to_string());
+                }
+                fs::remove_file(&canon_target)
+                    .map_err(|e| format!("Erro ao remover {}: {e}", item.relative_path))?;
+                restored += 1;
+            }
+        }
+
+        Ok(restored)
+    })
+    .await
+    .map_err(|e| format!("Erro interno ao restaurar checkpoint: {e}"))?
 }

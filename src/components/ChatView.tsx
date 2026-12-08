@@ -38,6 +38,7 @@ import {
   Square,
   Terminal,
   Trash2,
+  Undo2,
   Wrench,
   X,
 } from "lucide-react";
@@ -52,6 +53,7 @@ import {
   type PermissionMode,
   type PluginItem,
   type SkillItem,
+  type SnapshotFile,
 } from "../lib/tauri";
 import { ASSISTANT_PROFILES, getProfileById } from "../lib/profiles";
 import {
@@ -246,13 +248,67 @@ function folderBaseName(dirPath: string): string {
   return parts[parts.length - 1] || dirPath;
 }
 
+interface DiffLine {
+  type: "remove" | "add" | "context";
+  text: string;
+}
+
 interface PendingToolApproval {
   title: string;
   subtitle: string;
   preview: string;
+  diffLines?: DiffLine[];
   confirmLabel: string;
   dangerWarning?: string;
   resolve: (approved: boolean) => void;
+}
+
+interface TurnCheckpoint {
+  workspaceDir: string;
+  files: SnapshotFile[];
+}
+
+function buildSimpleDiffLines(oldText: string, newText: string): DiffLine[] {
+  const oldLines = oldText.split(/\r?\n/);
+  const newLines = newText.split(/\r?\n/);
+  const result: DiffLine[] = [];
+  let start = 0;
+  while (
+    start < oldLines.length &&
+    start < newLines.length &&
+    oldLines[start] === newLines[start]
+  ) {
+    start++;
+  }
+  let oldEnd = oldLines.length - 1;
+  let newEnd = newLines.length - 1;
+  while (
+    oldEnd >= start &&
+    newEnd >= start &&
+    oldLines[oldEnd] === newLines[newEnd]
+  ) {
+    oldEnd--;
+    newEnd--;
+  }
+  if (start > 0) {
+    const ctxStart = Math.max(0, start - 2);
+    for (let i = ctxStart; i < start; i++) {
+      result.push({ type: "context", text: oldLines[i] });
+    }
+  }
+  for (let i = start; i <= oldEnd; i++) {
+    result.push({ type: "remove", text: oldLines[i] });
+  }
+  for (let i = start; i <= newEnd; i++) {
+    result.push({ type: "add", text: newLines[i] });
+  }
+  if (oldEnd + 1 < oldLines.length) {
+    const ctxEnd = Math.min(oldLines.length, oldEnd + 3);
+    for (let i = oldEnd + 1; i < ctxEnd; i++) {
+      result.push({ type: "context", text: oldLines[i] });
+    }
+  }
+  return result.slice(0, 120);
 }
 
 function ToolEventCard({ ev }: { ev: ToolEventRecord }) {
@@ -594,6 +650,10 @@ export function ChatView({
   const [pendingApproval, setPendingApproval] =
     useState<PendingToolApproval | null>(null);
   const [hitRoundLimit, setHitRoundLimit] = useState(false);
+  const [lastCheckpoint, setLastCheckpoint] = useState<TurnCheckpoint | null>(
+    null
+  );
+  const [restoringCheckpoint, setRestoringCheckpoint] = useState(false);
   const [contextOverflow, setContextOverflow] = useState<{
     neededTokens: number | null;
     availableTokens: number | null;
@@ -1131,6 +1191,7 @@ export function ChatView({
 
     setContextOverflow(null);
     setHitRoundLimit(false);
+    setLastCheckpoint(null);
     const { activeMessages, summaryFromReset } =
       getActiveContextSlice(historyMessages);
 
@@ -1275,6 +1336,7 @@ export function ChatView({
       promptTokens: null,
     };
     let accumulatedReasoning = "";
+    const turnSnapshots = new Map<string, SnapshotFile>();
     setLiveDraft(latestUpdate);
 
     try {
@@ -1429,8 +1491,74 @@ export function ChatView({
             // Modo Plano: bloqueia estritamente edição/criação de arquivos, terminal e plugins de escrita
             approved = false;
           } else if (isWriteFileTool) {
-            // Modo Editar: edita e cria arquivos diretamente na pasta autorizada pelo usuário
-            approved = true;
+            // Modo Editar: exibe diff visual antes de aplicar alteração na pasta
+            let parsedArgs: Record<string, unknown> | null = null;
+            try {
+              parsedArgs = JSON.parse(tc.function.arguments || "{}");
+            } catch {
+              parsedArgs = null;
+            }
+
+            if (!parsedArgs || typeof parsedArgs !== "object") {
+              // JSON inválido: deixa execute_tool devolver erro estruturado ao modelo
+              approved = true;
+            } else {
+              const relPath = String(parsedArgs.relative_path ?? "").trim();
+              let diffLines: DiffLine[] | undefined;
+              let previewText = tc.function.arguments || "{}";
+
+              if (tc.function.name === "edit_workspace_file") {
+                const targetTxt = String(parsedArgs.target_text ?? "");
+                const replaceTxt = String(parsedArgs.replacement_text ?? "");
+                if (targetTxt || replaceTxt) {
+                  diffLines = [
+                    ...targetTxt
+                      .split(/\r?\n/)
+                      .map((text): DiffLine => ({ type: "remove", text })),
+                    ...replaceTxt
+                      .split(/\r?\n/)
+                      .map((text): DiffLine => ({ type: "add", text })),
+                  ].slice(0, 120);
+                }
+                previewText = replaceTxt || targetTxt || previewText;
+              } else if (tc.function.name === "save_workspace_file") {
+                const newContent = String(parsedArgs.content ?? "");
+                let oldContent = "";
+                if (workspaceDir && relPath) {
+                  try {
+                    const existing = await tauriApi.readWorkspaceTextFile(
+                      workspaceDir,
+                      relPath
+                    );
+                    oldContent = existing.content;
+                  } catch {
+                    // Arquivo novo
+                  }
+                }
+                diffLines = oldContent
+                  ? buildSimpleDiffLines(oldContent, newContent)
+                  : newContent
+                      .split(/\r?\n/)
+                      .slice(0, 80)
+                      .map((text): DiffLine => ({ type: "add", text }));
+                previewText = newContent;
+              }
+
+              approved = await new Promise<boolean>((resolve) => {
+                setPendingApproval({
+                  title:
+                    tc.function.name === "edit_workspace_file"
+                      ? "O assistente quer editar um arquivo"
+                      : "O assistente quer salvar um arquivo",
+                  subtitle: relPath || "(caminho não informado)",
+                  preview: previewText,
+                  diffLines,
+                  confirmLabel: "Aplicar alteração",
+                  resolve,
+                });
+              });
+              setPendingApproval(null);
+            }
           } else if (tc.function.name === "run_terminal_command") {
             let cmdStr = "";
             let cwdStr = workspaceDir || "Pasta do usuário";
@@ -1479,31 +1607,72 @@ export function ChatView({
 
           if (controller.signal.aborted) break;
 
+          if (isWriteFileTool && approved && workspaceDir) {
+            try {
+              const parsedForSnap = JSON.parse(tc.function.arguments || "{}");
+              const relForSnap = String(
+                parsedForSnap?.relative_path ?? ""
+              ).trim();
+              if (relForSnap && !turnSnapshots.has(relForSnap)) {
+                try {
+                  const existing = await tauriApi.readWorkspaceTextFile(
+                    workspaceDir,
+                    relForSnap
+                  );
+                  turnSnapshots.set(relForSnap, {
+                    relativePath: relForSnap,
+                    existed: true,
+                    previousContent: existing.content,
+                  });
+                } catch {
+                  turnSnapshots.set(relForSnap, {
+                    relativePath: relForSnap,
+                    existed: false,
+                    previousContent: "",
+                  });
+                }
+              }
+            } catch {
+              // Ignora se JSON for inválido; execute_tool devolverá erro estruturado
+            }
+          }
+
           const isRegistryTool =
             tc.function.name === "find_skills" ||
             tc.function.name === "install_skill_from_registry";
 
-          const res = isRegistryTool
-            ? await tauriApi.executeRegistryTool(
-                tc.function.name,
-                tc.function.arguments,
-                approved || tc.function.name === "find_skills"
-              )
-            : pluginBinding
-              ? await tauriApi.executePluginTool(
-                  pluginBinding.pluginId,
-                  pluginBinding.actualToolName,
-                  tc.function.arguments,
-                  approved || !pluginBinding.requiresApproval
-                )
-              : await tauriApi.executeTool(
+          let res;
+          try {
+            res = isRegistryTool
+              ? await tauriApi.executeRegistryTool(
                   tc.function.name,
                   tc.function.arguments,
-                  webEnabled,
-                  effectiveTerminalEnabled,
-                  workspaceDir,
-                  approved
-                );
+                  approved || tc.function.name === "find_skills"
+                )
+              : pluginBinding
+                ? await tauriApi.executePluginTool(
+                    pluginBinding.pluginId,
+                    pluginBinding.actualToolName,
+                    tc.function.arguments,
+                    approved || !pluginBinding.requiresApproval
+                  )
+                : await tauriApi.executeTool(
+                    tc.function.name,
+                    tc.function.arguments,
+                    webEnabled,
+                    effectiveTerminalEnabled,
+                    workspaceDir,
+                    approved
+                  );
+          } catch (toolErr) {
+            res = {
+              ok: false,
+              toolName: tc.function.name,
+              displayLabel: `Falha em ${tc.function.name}`,
+              summary: "Erro ao executar ferramenta.",
+              output: `Erro ao executar '${tc.function.name}': ${String(toolErr)}. Verifique os parâmetros e tente novamente.`,
+            };
+          }
 
           if (
             tc.function.name === "install_skill_from_registry" &&
@@ -1595,6 +1764,13 @@ export function ChatView({
       setStreaming(false);
       setLiveDraft(null);
       setLiveToolEvents([]);
+
+      if (turnSnapshots.size > 0 && workspaceDir) {
+        setLastCheckpoint({
+          workspaceDir,
+          files: Array.from(turnSnapshots.values()),
+        });
+      }
 
       const finalReasoning =
         accumulatedReasoning.trim() || latestUpdate.reasoning.trim() || null;
@@ -2191,12 +2367,38 @@ export function ChatView({
                   </div>
                 )}
 
-                <pre className="rounded-xl border border-zinc-800 bg-zinc-950 p-3 text-[11px] text-zinc-300 font-mono max-h-36 overflow-y-auto whitespace-pre-wrap break-words">
-                  {pendingApproval.preview.slice(0, 1200)}
-                  {pendingApproval.preview.length > 1200
-                    ? "\n... (prévia resumida)"
-                    : ""}
-                </pre>
+                {pendingApproval.diffLines && pendingApproval.diffLines.length > 0 ? (
+                  <div className="rounded-xl border border-zinc-800 bg-zinc-950 p-2 text-[11px] font-mono max-h-52 overflow-y-auto space-y-0.5">
+                    {pendingApproval.diffLines.map((line, i) => (
+                      <div
+                        key={i}
+                        className={`px-2 py-0.5 rounded whitespace-pre-wrap break-words ${
+                          line.type === "remove"
+                            ? "bg-rose-500/15 text-rose-300"
+                            : line.type === "add"
+                              ? "bg-emerald-500/15 text-emerald-300"
+                              : "text-zinc-500"
+                        }`}
+                      >
+                        <span className="select-none mr-2 opacity-70">
+                          {line.type === "remove"
+                            ? "-"
+                            : line.type === "add"
+                              ? "+"
+                              : " "}
+                        </span>
+                        {line.text || " "}
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <pre className="rounded-xl border border-zinc-800 bg-zinc-950 p-3 text-[11px] text-zinc-300 font-mono max-h-36 overflow-y-auto whitespace-pre-wrap break-words">
+                    {pendingApproval.preview.slice(0, 1200)}
+                    {pendingApproval.preview.length > 1200
+                      ? "\n... (prévia resumida)"
+                      : ""}
+                  </pre>
+                )}
 
                 <div className="flex items-center justify-end gap-2">
                   <button
@@ -2327,6 +2529,55 @@ export function ChatView({
                     onClick={() => setDismissedWarningAt(contextPercent)}
                     title="Dispensar aviso por enquanto"
                     className="p-1 rounded-lg opacity-70 hover:opacity-100 cursor-pointer"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {lastCheckpoint && !streaming && (
+              <div className="rounded-xl border border-zinc-800 bg-zinc-900/90 px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 text-xs text-zinc-200">
+                <span>
+                  Checkpoint: {lastCheckpoint.files.length}{" "}
+                  {lastCheckpoint.files.length === 1
+                    ? "arquivo alterado"
+                    : "arquivos alterados"}{" "}
+                  na última resposta.
+                </span>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={restoringCheckpoint}
+                    onClick={async () => {
+                      const cp = lastCheckpoint;
+                      setRestoringCheckpoint(true);
+                      try {
+                        await tauriApi.restoreWorkspaceSnapshot(
+                          cp.workspaceDir,
+                          cp.files
+                        );
+                        setLastCheckpoint(null);
+                        setWorkspaceRefreshSignal((n) => n + 1);
+                      } catch (err) {
+                        onError(String(err));
+                      } finally {
+                        setRestoringCheckpoint(false);
+                      }
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg font-medium border border-zinc-700 bg-zinc-800 hover:bg-zinc-700 disabled:opacity-50 text-zinc-100 transition cursor-pointer"
+                  >
+                    {restoringCheckpoint ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <Undo2 className="w-3.5 h-3.5" />
+                    )}
+                    Desfazer alterações
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setLastCheckpoint(null)}
+                    className="p-1 rounded-lg text-zinc-400 hover:text-white cursor-pointer"
                   >
                     <X className="w-4 h-4" />
                   </button>
