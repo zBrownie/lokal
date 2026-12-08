@@ -1,0 +1,145 @@
+name: Release Windows (.exe)
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      overwrite_existing:
+        description: "Sobrescrever release caso a tag vX.Y.Z já exista"
+        required: false
+        default: "false"
+        type: choice
+        options:
+          - "false"
+          - "true"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  check-release:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+      tag: ${{ steps.meta.outputs.tag }}
+      should_release: ${{ steps.meta.outputs.should_release }}
+      release_exists: ${{ steps.meta.outputs.release_exists }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Check version and existing GitHub Release
+        id: meta
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          OVERWRITE: ${{ inputs.overwrite_existing || 'false' }}
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          TAG="v${VERSION}"
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+
+          if gh release view "${TAG}" >/dev/null 2>&1; then
+            echo "release_exists=true" >> "$GITHUB_OUTPUT"
+            if [ "${OVERWRITE}" = "true" ]; then
+              echo "should_release=true" >> "$GITHUB_OUTPUT"
+              echo "Release ${TAG} já existe, mas será atualizada (execução manual)." >> "$GITHUB_STEP_SUMMARY"
+            else
+              echo "should_release=false" >> "$GITHUB_OUTPUT"
+              {
+                echo "### Nenhuma nova release publicada"
+                echo "A release **\`${TAG}\`** já existe no GitHub Releases."
+                echo ""
+                echo "Para gerar um novo \`.exe\` automaticamente ao fazer merge de um PR na \`main\`, atualize a versão antes do merge:"
+                echo '```bash'
+                echo "npm run version:patch   # ou minor / major"
+                echo '```'
+              } >> "$GITHUB_STEP_SUMMARY"
+            fi
+          else
+            echo "release_exists=false" >> "$GITHUB_OUTPUT"
+            echo "should_release=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  build-and-publish:
+    needs: check-release
+    if: needs.check-release.outputs.should_release == 'true'
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Setup Rust stable
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Rust cache
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Build Windows NSIS installer (.exe)
+        run: npm run tauri build -- --bundles nsis
+
+      - name: Prepare release artifacts and changelog
+        shell: pwsh
+        env:
+          APP_VERSION: ${{ needs.check-release.outputs.version }}
+        run: |
+          New-Item -ItemType Directory -Force -Path release-assets | Out-Null
+
+          $installers = Get-ChildItem -Path "src-tauri/target/release/bundle/nsis" -Filter "*.exe"
+          if (-not $installers -or $installers.Count -eq 0) {
+            Write-Error "Nenhum instalador .exe foi encontrado em src-tauri/target/release/bundle/nsis"
+            exit 1
+          }
+
+          $checksumLines = @()
+          foreach ($file in $installers) {
+            Copy-Item -Path $file.FullName -Destination (Join-Path "release-assets" $file.Name) -Force
+            $hash = (Get-FileHash -Path $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+            $checksumLines += "$hash  $($file.Name)"
+          }
+
+          $checksumLines | Set-Content -Path "release-assets/SHA256SUMS.txt" -Encoding UTF8
+
+          $notes = node scripts/extract-changelog.mjs $env:APP_VERSION
+          $notes | Set-Content -Path "release-notes.md" -Encoding UTF8
+
+          Write-Host "Arquivos prontos para upload:"
+          Get-ChildItem -Path "release-assets" | Select-Object Name, Length
+
+      - name: Publish GitHub Release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.check-release.outputs.tag }}
+          RELEASE_EXISTS: ${{ needs.check-release.outputs.release_exists }}
+        run: |
+          $assets = @(Get-ChildItem -Path "release-assets" -File | ForEach-Object { $_.FullName })
+
+          if ($env:RELEASE_EXISTS -eq "true") {
+            gh release upload $env:TAG @assets --clobber
+            gh release edit $env:TAG --notes-file "release-notes.md"
+          } else {
+            gh release create $env:TAG @assets `
+              --target "$env:GITHUB_SHA" `
+              --title "Lokal $env:TAG" `
+              --notes-file "release-notes.md" `
+              --generate-notes
+          }
