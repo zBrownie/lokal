@@ -23,6 +23,12 @@ Este projeto segue o padrão [Versionamento Semântico (SemVer)](https://semver.
 
 
 
+
+## [0.4.0] - 2026-12-08
+
+### Alterado
+- Atualização de versão para v0.4.0.
+
 ## [0.3.3] - 2026-12-08
 
 ### Alterado
