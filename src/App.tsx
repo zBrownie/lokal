@@ -14,6 +14,7 @@ import {
   Loader2,
   MessageSquare,
   Moon,
+  Network,
   Play,
   Plug,
   RefreshCw,
@@ -36,13 +37,15 @@ import { formatBytes } from "./lib/format";
 import { ModelsView } from "./components/ModelsView";
 import { ChatView } from "./components/ChatView";
 import { ExtensionsView } from "./components/ExtensionsView";
+import { ApiView } from "./components/ApiView";
 import { IntegratedTerminal } from "./components/IntegratedTerminal";
 import { WindowControls } from "./components/WindowControls";
 
-type ActiveTab = "chat" | "models" | "extensions";
+type ActiveTab = "chat" | "models" | "api" | "extensions";
 type ThemeMode = "dark" | "light";
 
 const THEME_STORAGE_KEY = "lokal.theme";
+const OPEN_CHAT_ON_LOAD_KEY = "lokal.openChatOnLoad";
 const CONTEXT_STEPS = [4096, 8192, 16384, 32768, 65536];
 
 function readInitialTheme(): ThemeMode {
@@ -55,11 +58,21 @@ function readInitialTheme(): ThemeMode {
   return "dark";
 }
 
+function readOpenChatOnLoad(): boolean {
+  try {
+    return localStorage.getItem(OPEN_CHAT_ON_LOAD_KEY) !== "false";
+  } catch {
+    return true;
+  }
+}
+
 export default function App() {
   const [activeTab, setActiveTab] = useState<ActiveTab>("models");
   const [tabInitialized, setTabInitialized] = useState(false);
   const [navCollapsed, setNavCollapsed] = useState(false);
   const [theme, setTheme] = useState<ThemeMode>(readInitialTheme);
+  const [openChatOnLoad, setOpenChatOnLoad] =
+    useState<boolean>(readOpenChatOnLoad);
   const [terminalOpen, setTerminalOpen] = useState(false);
   const [showSystemDetails, setShowSystemDetails] = useState(false);
   const [selectedSidebarModelPath, setSelectedSidebarModelPath] =
@@ -102,6 +115,14 @@ export default function App() {
       // ignore
     }
   }, [theme]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(OPEN_CHAT_ON_LOAD_KEY, String(openChatOnLoad));
+    } catch {
+      // ignore
+    }
+  }, [openChatOnLoad]);
 
   async function refreshModels() {
     try {
@@ -167,6 +188,19 @@ export default function App() {
     let unlistenEngine: (() => void) | undefined;
     let unlistenModel: (() => void) | undefined;
     let unlistenLog: (() => void) | undefined;
+    let unlistenStatus: (() => void) | undefined;
+
+    // Mudanças feitas fora da UI (ex.: "Parar modelo" pelo ícone da bandeja)
+    tauriApi
+      .onEngineStatusChanged(() => {
+        tauriApi
+          .getEngineStatus()
+          .then((eng) => setEngine(eng))
+          .catch(() => {});
+      })
+      .then((fn) => {
+        unlistenStatus = fn;
+      });
 
     tauriApi
       .onDownloadProgress((p) => setEngineProgress(p))
@@ -204,6 +238,7 @@ export default function App() {
       unlistenEngine?.();
       unlistenModel?.();
       unlistenLog?.();
+      unlistenStatus?.();
     };
   }, []);
 
@@ -248,7 +283,9 @@ export default function App() {
       if (updated.activeCtxSize) {
         setCtxSize(updated.activeCtxSize);
       }
-      setActiveTab("chat");
+      if (openChatOnLoad) {
+        setActiveTab("chat");
+      }
       return updated;
     } catch (err) {
       setErrorMsg(String(err));
@@ -343,6 +380,7 @@ export default function App() {
   }[] = [
     { id: "chat", label: "Chat", icon: MessageSquare },
     { id: "models", label: "Modelos", icon: Boxes },
+    { id: "api", label: "API Local", icon: Network },
     { id: "extensions", label: "Skills & Plugins", icon: Plug },
   ];
 
@@ -749,7 +787,9 @@ export default function App() {
             >
               {activeTab === "models"
                 ? "Modelos e motor"
-                : "Skills e plugins"}
+                : activeTab === "api"
+                  ? "API local (compatível com OpenAI)"
+                  : "Skills e plugins"}
             </span>
           </div>
 
@@ -986,6 +1026,18 @@ export default function App() {
                 )}
               </section>
             </div>
+          ) : activeTab === "api" ? (
+            <ApiView
+              engine={engine}
+              restarting={reloadingContext}
+              openChatOnLoad={openChatOnLoad}
+              onOpenChatOnLoadChange={setOpenChatOnLoad}
+              onRestartServer={async () => {
+                await handleChangeContext(effectiveCtxSize);
+              }}
+              onGoToModels={() => setActiveTab("models")}
+              onError={(msg) => setErrorMsg(msg)}
+            />
           ) : (
             <ExtensionsView
               extensions={extensionsOverview}

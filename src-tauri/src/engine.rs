@@ -14,7 +14,6 @@ use tauri::{AppHandle, Emitter, Manager};
 use tokio::io::{AsyncBufReadExt, BufReader};
 use tokio::process::{Child, Command};
 use tokio::sync::Mutex;
-use uuid::Uuid;
 
 const MAX_LOG_LINES: usize = 100;
 const GITHUB_RELEASES_API: &str = "https://api.github.com/repos/ggml-org/llama.cpp/releases?per_page=10";
@@ -108,6 +107,14 @@ pub struct EngineStatus {
     pub server_port: Option<u16>,
     pub server_url: Option<String>,
     pub api_key: Option<String>,
+    /// Nome do modelo exposto em /v1/models (usado no campo `model` por clientes externos)
+    pub model_alias: Option<String>,
+    /// true quando a porta fixa configurada estava ocupada e foi usada outra porta livre
+    pub port_fallback: bool,
+    /// true quando o servidor atual aceita conexões da rede local
+    pub lan_enabled: bool,
+    /// URL para outros dispositivos da rede (ex.: http://192.168.0.10:8080)
+    pub lan_url: Option<String>,
     pub loaded_model_path: Option<String>,
     pub loaded_model_name: Option<String>,
     pub vision_supported: bool,
@@ -152,6 +159,9 @@ struct RunningServer {
     child: Child,
     port: u16,
     api_key: String,
+    model_alias: String,
+    port_fallback: bool,
+    lan_enabled: bool,
     model_path: String,
     model_name: String,
     vision_supported: bool,
@@ -237,6 +247,18 @@ impl EngineState {
             (false, None, None, None, None, None, false, None, None, None)
         };
 
+        let model_alias = guard.running.as_ref().map(|s| s.model_alias.clone());
+        let port_fallback = guard.running.as_ref().map(|s| s.port_fallback).unwrap_or(false);
+        let lan_enabled = guard.running.as_ref().map(|s| s.lan_enabled).unwrap_or(false);
+        let lan_url = if lan_enabled {
+            match (crate::api_settings::detect_lan_ip(), server_port) {
+                (Some(ip), Some(port)) => Some(format!("http://{ip}:{port}")),
+                _ => None,
+            }
+        } else {
+            None
+        };
+
         Ok(EngineStatus {
             installed,
             version: meta.as_ref().map(|m| m.version.clone()),
@@ -246,6 +268,10 @@ impl EngineState {
             server_port,
             server_url,
             api_key,
+            model_alias,
+            port_fallback,
+            lan_enabled,
+            lan_url,
             loaded_model_path,
             loaded_model_name,
             vision_supported,
@@ -727,6 +753,20 @@ fn find_free_port() -> Result<u16, String> {
     Ok(port)
 }
 
+fn is_port_available(port: u16, host: &str) -> bool {
+    TcpListener::bind((host, port)).is_ok()
+}
+
+fn model_alias_from_name(model_name: &str) -> String {
+    let trimmed = model_name.trim();
+    let lower = trimmed.to_lowercase();
+    if lower.ends_with(".gguf") {
+        trimmed[..trimmed.len() - 5].to_string()
+    } else {
+        trimmed.to_string()
+    }
+}
+
 fn is_oom_logs(logs: &VecDeque<String>) -> bool {
     let joined = logs.iter().cloned().collect::<Vec<_>>().join("\n").to_lowercase();
     joined.contains("out of memory")
@@ -770,15 +810,24 @@ async fn try_launch_server_once(
     flash_attn: bool,
     recovery_note: Option<String>,
 ) -> Result<EngineStatus, LaunchAttemptError> {
-    let port = find_free_port().map_err(LaunchAttemptError::Fatal)?;
-    let api_key = Uuid::new_v4().to_string();
+    let settings = crate::api_settings::load(app).map_err(LaunchAttemptError::Fatal)?;
+    let host = if settings.allow_lan { "0.0.0.0" } else { "127.0.0.1" };
+    let (port, port_fallback) = if is_port_available(settings.port, host) {
+        (settings.port, false)
+    } else {
+        (find_free_port().map_err(LaunchAttemptError::Fatal)?, true)
+    };
+    let api_key = settings.api_key.clone();
+    let model_alias = model_alias_from_name(model_name);
 
     let mut cmd = Command::new(bin);
     cmd.current_dir(dir)
         .arg("-m")
         .arg(model_path)
+        .arg("--alias")
+        .arg(&model_alias)
         .arg("--host")
-        .arg("127.0.0.1")
+        .arg(host)
         .arg("--port")
         .arg(port.to_string())
         .arg("--api-key")
@@ -813,6 +862,27 @@ async fn try_launch_server_once(
     {
         let mut guard = state.inner.lock().await;
         guard.logs.clear();
+    }
+
+    if settings.allow_lan {
+        state
+            .push_log(
+                app,
+                "[Lokal] Acesso pela rede local ativado: o servidor aceitará conexões de outros dispositivos (protegido pela API key).".to_string(),
+            )
+            .await;
+    }
+
+    if port_fallback {
+        state
+            .push_log(
+                app,
+                format!(
+                    "[Lokal] A porta configurada {} está ocupada por outro programa; usando a porta {} nesta sessão.",
+                    settings.port, port
+                ),
+            )
+            .await;
     }
 
     state
@@ -869,6 +939,9 @@ async fn try_launch_server_once(
             child,
             port,
             api_key: api_key.clone(),
+            model_alias: model_alias.clone(),
+            port_fallback,
+            lan_enabled: settings.allow_lan,
             model_path: model_path.to_string(),
             model_name: model_name.to_string(),
             vision_supported: mmproj_path.is_some(),
@@ -1050,7 +1123,10 @@ pub async fn start_server(
         )
         .await
         {
-            Ok(status) => return Ok(status),
+            Ok(status) => {
+                let _ = crate::api_settings::record_last_model(app, &req.model_path, ctx, ngl);
+                return Ok(status);
+            }
             Err(LaunchAttemptError::Oom(msg)) => {
                 last_err = msg;
                 continue;

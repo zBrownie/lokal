@@ -50,6 +50,10 @@ export interface EngineStatus {
   serverPort: number | null;
   serverUrl: string | null;
   apiKey: string | null;
+  modelAlias: string | null;
+  portFallback: boolean;
+  lanEnabled: boolean;
+  lanUrl: string | null;
   loadedModelPath: string | null;
   loadedModelName: string | null;
   visionSupported: boolean;
@@ -57,6 +61,17 @@ export interface EngineStatus {
   activeGpuLayers: number | null;
   recoveryNote: string | null;
   recentLogs: string[];
+}
+
+export interface ApiSettings {
+  port: number;
+  apiKey: string;
+  allowLan: boolean;
+  keepRunningInTray: boolean;
+  autoLoadLastModel: boolean;
+  lastModelPath: string | null;
+  lastCtxSize: number | null;
+  lastGpuLayers: number | null;
 }
 
 export interface EngineDownloadProgress {
@@ -363,6 +378,18 @@ export const tauriApi = {
   startLlamaServer: (request: StartServerRequest) =>
     invoke<EngineStatus>("start_llama_server", { request }),
   stopLlamaServer: () => invoke<EngineStatus>("stop_llama_server"),
+  getApiSettings: () => invoke<ApiSettings>("get_api_settings"),
+  updateApiPort: (port: number) =>
+    invoke<ApiSettings>("update_api_port", { port }),
+  regenerateApiKey: () => invoke<ApiSettings>("regenerate_api_key"),
+  setApiAllowLan: (allow: boolean) =>
+    invoke<ApiSettings>("set_api_allow_lan", { allow }),
+  setKeepRunningInTray: (keep: boolean) =>
+    invoke<ApiSettings>("set_keep_running_in_tray", { keep }),
+  setAutoLoadLastModel: (enabled: boolean) =>
+    invoke<ApiSettings>("set_auto_load_last_model", { enabled }),
+  onEngineStatusChanged: (cb: () => void): Promise<UnlistenFn> =>
+    listen("engine-status-changed", () => cb()),
 
   getModelsOverview: () => invoke<ModelsOverview>("get_models_overview"),
   downloadModel: (request: ModelDownloadRequest) =>

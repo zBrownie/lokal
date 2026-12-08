@@ -24,6 +24,7 @@
   - Janela de contexto ajustável (`4K` até `64K`, com quantização automática de KV cache `q8_0` a partir de `16K`);
   - Anexos locais: PDFs, código/texto e imagens (botão, `Ctrl+V` ou arrastar e soltar);
   - Cache automático de rascunho e preferências entre abas.
+- **API Local compatível com OpenAI:** use o modelo carregado em outras ferramentas (Continue/Cline no VS Code, Open WebUI, scripts Python/JS, n8n) com porta fixa configurável (padrão `http://127.0.0.1:8080/v1`) e API key persistente, sem precisar usar o chat. Opcionalmente acessível por outros dispositivos da rede local e com modo "só servidor" rodando na bandeja do sistema.
 - **3 Modos de Permissão:**
   - **Plano:** somente leitura e planejamento (permite instalar skills com confirmação);
   - **Editar:** cria e edita arquivos na pasta vinculada pelo usuário;
