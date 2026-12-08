@@ -14,7 +14,14 @@ Este projeto segue o padrão [Versionamento Semântico (SemVer)](https://semver.
 - **Modo só servidor:** opção para não abrir o Chat automaticamente ao carregar um modelo, opção para continuar rodando na **bandeja do sistema** ao fechar a janela e opção para carregar automaticamente o último modelo ao abrir o Lokal.
 - **Ícone na bandeja do sistema** com as ações Abrir Lokal, Parar modelo carregado e Sair.
 - **Instância única:** abrir o atalho do Lokal quando ele já estiver rodando (inclusive na bandeja) traz a janela existente para frente em vez de abrir outra cópia.
+- **Fallback de chamadas de ferramenta em texto:** modelos como `qwen2.5-coder` que emitem chamadas de ferramenta em blocos ```` ```json ``` ```` ou `<tool_call>` no conteúdo passam a ter suas ferramentas detectadas e executadas normalmente no Chat.
 
+
+
+## [0.3.1] - 2026-12-08
+
+### Alterado
+- Atualização de versão para v0.3.1.
 
 ## [0.3.0] - 2026-12-08
 

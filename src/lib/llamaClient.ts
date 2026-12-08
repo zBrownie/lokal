@@ -99,6 +99,101 @@ function splitInlineThinkTags(raw: string): {
   };
 }
 
+function parseToolCallCandidate(
+  rawJson: string,
+  allowedNames: Set<string>,
+  seedIndex: number
+): ToolCallItem[] {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(rawJson.trim());
+  } catch {
+    return [];
+  }
+
+  const items = Array.isArray(parsed) ? parsed : [parsed];
+  const results: ToolCallItem[] = [];
+
+  for (const item of items) {
+    if (!item || typeof item !== "object") continue;
+    const rec = item as Record<string, unknown>;
+    const fnObj =
+      rec.function && typeof rec.function === "object"
+        ? (rec.function as Record<string, unknown>)
+        : rec;
+
+    const name = typeof fnObj.name === "string" ? fnObj.name.trim() : "";
+    if (!name || !allowedNames.has(name)) continue;
+
+    const rawArgs = fnObj.arguments ?? fnObj.parameters ?? {};
+    const argsStr =
+      typeof rawArgs === "string"
+        ? rawArgs
+        : JSON.stringify(rawArgs ?? {});
+
+    results.push({
+      id: `call_text_${Date.now()}_${seedIndex + results.length}`,
+      type: "function",
+      function: { name, arguments: argsStr },
+    });
+  }
+
+  return results;
+}
+
+/**
+ * Alguns modelos (ex.: Qwen2.5-Coder) emitem chamadas de ferramenta como
+ * bloco JSON/markdown ou `<tool_call>` no texto em vez de `delta.tool_calls`.
+ * Extrai apenas chamadas cujo nome exista nas ferramentas ativas.
+ */
+function extractTextToolCalls(
+  rawText: string,
+  tools?: OpenAiToolDefinition[]
+): { toolCalls: ToolCallItem[]; cleanedContent: string } {
+  if (!tools || tools.length === 0 || !rawText.trim()) {
+    return { toolCalls: [], cleanedContent: rawText };
+  }
+
+  const allowedNames = new Set(tools.map((t) => t.function.name));
+  const collected: ToolCallItem[] = [];
+  let cleaned = rawText;
+
+  const blockPatterns = [
+    /<tool_call>\s*([\s\S]*?)\s*<\/tool_call>/gi,
+    /```(?:json)?\s*([\s\S]*?)\s*```/gi,
+  ];
+
+  for (const pattern of blockPatterns) {
+    cleaned = cleaned.replace(pattern, (fullMatch, inner: string) => {
+      const found = parseToolCallCandidate(inner, allowedNames, collected.length);
+      if (found.length > 0) {
+        collected.push(...found);
+        return "";
+      }
+      return fullMatch;
+    });
+  }
+
+  if (collected.length === 0) {
+    const trimmed = cleaned.trim();
+    if (
+      (trimmed.startsWith("{") && trimmed.endsWith("}")) ||
+      (trimmed.startsWith("[") && trimmed.endsWith("]"))
+    ) {
+      const found = parseToolCallCandidate(trimmed, allowedNames, 0);
+      if (found.length > 0) {
+        collected.push(...found);
+        cleaned = "";
+      }
+    }
+  }
+
+  return {
+    toolCalls: collected,
+    cleanedContent: cleaned.trim(),
+  };
+}
+
 export async function streamChatCompletion(
   params: StreamChatParams
 ): Promise<StreamUpdate> {
@@ -229,15 +324,25 @@ export async function streamChatCompletion(
         ? Number((estimatedTokens / elapsedSec).toFixed(1))
         : null);
 
-    const toolCalls = collectToolCalls();
+    let toolCalls = collectToolCalls();
+    let finalContent = parsed.content;
+
+    if (done && toolCalls.length === 0 && params.tools && params.tools.length > 0) {
+      const fallback = extractTextToolCalls(finalContent, params.tools);
+      if (fallback.toolCalls.length > 0) {
+        toolCalls = fallback.toolCalls;
+        finalContent = fallback.cleanedContent;
+      }
+    }
+
     const isThinking =
       !done &&
       toolCalls.length === 0 &&
       (parsed.inThink ||
-        (nativeReasoning.length > 0 && parsed.content.trim().length === 0));
+        (nativeReasoning.length > 0 && finalContent.trim().length === 0));
 
     return {
-      content: parsed.content,
+      content: finalContent,
       reasoning: combinedReasoning,
       isThinking,
       toolCalls,
