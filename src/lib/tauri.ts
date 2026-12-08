@@ -384,6 +384,26 @@ export interface SnapshotFile {
   previousContent: string;
 }
 
+export interface AppUpdateInfo {
+  currentVersion: string;
+  latestVersion: string;
+  hasUpdate: boolean;
+  releaseUrl: string;
+  releaseNotes: string;
+  installerName: string | null;
+  installerUrl: string | null;
+  installerSize: number | null;
+  sha256Url: string | null;
+}
+
+export interface AppUpdateProgress {
+  stage: "checking" | "downloading" | "verifying" | "installing" | "error";
+  downloadedBytes: number;
+  totalBytes: number;
+  percent: number;
+  message: string;
+}
+
 export const tauriApi = {
   getSystemOverview: () => invoke<SystemOverview>("get_system_overview"),
   getEngineStatus: () => invoke<EngineStatus>("get_engine_status"),
@@ -588,6 +608,13 @@ export const tauriApi = {
     }),
   restoreWorkspaceSnapshot: (workspaceDir: string, files: SnapshotFile[]) =>
     invoke<number>("restore_workspace_snapshot", { workspaceDir, files }),
+
+  checkAppUpdate: () => invoke<AppUpdateInfo>("check_app_update"),
+  installAppUpdate: () => invoke<void>("install_app_update"),
+  onAppUpdateProgress: (
+    cb: (progress: AppUpdateProgress) => void
+  ): Promise<UnlistenFn> =>
+    listen<AppUpdateProgress>("app-update-progress", (event) => cb(event.payload)),
 
   startTerminal: (cwd?: string | null) =>
     invoke<TerminalStatus>("start_terminal", { cwd: cwd ?? null }),

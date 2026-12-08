@@ -9,6 +9,7 @@ mod models;
 mod planner;
 mod terminal;
 mod tools;
+mod updater;
 mod workspace;
 
 use api_proxy::ApiUsageStats;
@@ -19,6 +20,7 @@ use engine::{EngineState, EngineStatus, LocalModelInspection, StartServerRequest
 use extensions::{ExtensionsOverview, PluginItem, RegistrySkillResult, SaveSkillRequest};
 use terminal::{TerminalState, TerminalStatus};
 use tools::ToolExecutionResult;
+use updater::AppUpdateInfo;
 use workspace::{SnapshotFile, WorkspaceFileContent, WorkspaceNode};
 use hardware::HardwareProfile;
 use models::{
@@ -123,6 +125,16 @@ fn get_api_usage(state: State<'_, EngineState>) -> ApiUsageStats {
 fn reset_api_usage(app: AppHandle, state: State<'_, EngineState>) -> ApiUsageStats {
     state.usage_tracker().reset(&app);
     state.api_usage()
+}
+
+#[tauri::command]
+async fn check_app_update() -> Result<AppUpdateInfo, String> {
+    updater::check_for_app_update().await
+}
+
+#[tauri::command]
+async fn install_app_update(app: AppHandle) -> Result<(), String> {
+    updater::download_and_install_app_update(&app).await
 }
 
 fn show_main_window(app: &AppHandle) {
@@ -772,6 +784,8 @@ pub fn run() {
             set_auto_load_last_model,
             get_api_usage,
             reset_api_usage,
+            check_app_update,
+            install_app_update,
             get_models_overview,
             download_model,
             pause_model_download,
