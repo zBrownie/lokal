@@ -18,6 +18,7 @@ import {
   type ApiUsageStats,
   type EngineStatus,
 } from "../lib/tauri";
+import { useI18n } from "../lib/i18n";
 
 interface ApiViewProps {
   engine: EngineStatus | null;
@@ -50,18 +51,20 @@ function CopyButton({
   text,
   copied,
   onCopy,
+  title,
 }: {
   id: string;
   text: string;
   copied: string | null;
   onCopy: (id: string, text: string) => void;
+  title: string;
 }) {
   const isCopied = copied === id;
   return (
     <button
       type="button"
       onClick={() => onCopy(id, text)}
-      title="Copiar"
+      title={title}
       className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800 transition cursor-pointer shrink-0"
     >
       {isCopied ? (
@@ -128,6 +131,7 @@ export function ApiView({
   onGoToModels,
   onError,
 }: ApiViewProps) {
+  const { t, locale } = useI18n();
   const [settings, setSettings] = useState<ApiSettings | null>(null);
   const [usage, setUsage] = useState<ApiUsageStats | null>(null);
   const [portInput, setPortInput] = useState("");
@@ -236,9 +240,7 @@ export function ApiView({
   }
 
   async function handleRegenerateKey() {
-    const ok = window.confirm(
-      "Gerar uma nova chave? Ferramentas que usam a chave atual deixarão de funcionar até serem atualizadas."
-    );
+    const ok = window.confirm(t("api.regenerateConfirm"));
     if (!ok) return;
     try {
       const s = await tauriApi.regenerateApiKey();
@@ -299,7 +301,7 @@ console.log(resp.choices[0].message.content);`,
       ? [
           {
             id: "lan",
-            label: "Rede local",
+            label: t("api.lanUrlLabel"),
             value: `${engine.lanUrl}/v1`,
           },
         ]
@@ -313,7 +315,7 @@ console.log(resp.choices[0].message.content);`,
         <button
           type="button"
           onClick={() => setShowKey((v) => !v)}
-          title={showKey ? "Ocultar chave" : "Mostrar chave"}
+          title={showKey ? t("api.hideKey") : t("api.showKey")}
           className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800 transition cursor-pointer shrink-0"
         >
           {showKey ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
@@ -322,9 +324,9 @@ console.log(resp.choices[0].message.content);`,
     },
     {
       id: "model",
-      label: "Modelo",
+      label: t("api.modelLabel"),
       value: running ? modelId : "",
-      display: running ? modelId : "Nenhum modelo carregado",
+      display: running ? modelId : t("api.noModelLoaded"),
     },
   ];
 
@@ -344,12 +346,15 @@ console.log(resp.choices[0].message.content);`,
           </div>
           <div className="min-w-0">
             <h2 className="text-sm font-semibold text-white">
-              {running ? "Servidor de API ativo" : "Servidor de API parado"}
+              {running ? t("api.statusActive") : t("api.statusStopped")}
             </h2>
             <p className="text-xs text-zinc-400 mt-0.5 truncate">
               {running
-                ? `${engine?.loadedModelName ?? "Modelo"} disponível em ${baseUrl}`
-                : "Carregue um modelo na aba Modelos para liberar a API. Você não precisa usar o chat."}
+                ? t("api.statusActiveDesc", {
+                    model: engine?.loadedModelName ?? t("api.modelLabel"),
+                    url: baseUrl,
+                  })
+                : t("api.statusStoppedDesc")}
             </p>
           </div>
         </div>
@@ -359,7 +364,7 @@ console.log(resp.choices[0].message.content);`,
             onClick={onGoToModels}
             className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl font-medium text-xs bg-indigo-600 hover:bg-indigo-500 text-white transition cursor-pointer"
           >
-            Ir para Modelos
+            {t("api.goToModels")}
           </button>
         )}
       </section>
@@ -368,16 +373,17 @@ console.log(resp.choices[0].message.content);`,
         <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 flex items-start gap-2.5 text-xs text-amber-200">
           <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
           <span>
-            A porta {settings?.port} estava ocupada por outro programa, então esta sessão está usando a
-            porta {engine.serverPort}. Feche o outro programa ou escolha outra porta abaixo e reinicie o
-            servidor.
+            {t("api.portFallback", {
+              configured: settings?.port ?? 8080,
+              actual: engine.serverPort ?? 8080,
+            })}
           </span>
         </div>
       )}
 
       {pendingChanges && (
         <div className="rounded-xl border border-indigo-500/30 bg-indigo-500/10 px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs text-indigo-100">
-          <span>As novas configurações serão aplicadas quando o servidor for reiniciado.</span>
+          <span>{t("api.pendingChanges")}</span>
           <button
             type="button"
             onClick={onRestartServer}
@@ -389,7 +395,7 @@ console.log(resp.choices[0].message.content);`,
             ) : (
               <RefreshCw className="w-3.5 h-3.5" />
             )}
-            Reiniciar agora
+            {t("api.restartNow")}
           </button>
         </div>
       )}
@@ -418,20 +424,22 @@ console.log(resp.choices[0].message.content);`,
                   <div className="flex items-center gap-2">
                     <Activity className="w-4 h-4 text-indigo-400" />
                     <h3 className="text-sm font-semibold text-white">
-                      Uso de contexto em tempo real
+                      {t("api.contextTitle")}
                     </h3>
                     {active && (
                       <span className="inline-flex items-center gap-1.5 text-[10px] font-medium px-2 py-0.5 rounded-full bg-indigo-500/15 text-indigo-300 border border-indigo-500/30">
                         <span className="w-1.5 h-1.5 rounded-full bg-indigo-400 animate-pulse" />
-                        Processando
+                        {t("api.processing")}
                       </span>
                     )}
                   </div>
                   <div className="flex items-center gap-3 text-xs font-mono text-zinc-200">
                     <span>
-                      {used.toLocaleString("pt-BR")} /{" "}
-                      {ctxLimit > 0 ? ctxLimit.toLocaleString("pt-BR") : "—"}{" "}
-                      tokens ({pct}%)
+                      {t("api.tokensCount", {
+                        used: used.toLocaleString(locale),
+                        limit: ctxLimit > 0 ? ctxLimit.toLocaleString(locale) : "—",
+                        pct,
+                      })}
                     </span>
                     {reqCount > 0 && (
                       <button
@@ -444,7 +452,7 @@ console.log(resp.choices[0].message.content);`,
                         }}
                         className="text-[11px] font-sans text-zinc-400 hover:text-zinc-200 transition cursor-pointer"
                       >
-                        Zerar
+                        {t("api.reset")}
                       </button>
                     )}
                   </div>
@@ -460,15 +468,18 @@ console.log(resp.choices[0].message.content);`,
                 <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-zinc-400">
                   <span>
                     {reqCount === 0
-                      ? "Aguardando requisições na API (ex.: Claude Code, VS Code, scripts)..."
-                      : `Prompt: ${(usage?.promptTokens ?? 0).toLocaleString("pt-BR")} · Resposta: ${(usage?.completionTokens ?? 0).toLocaleString("pt-BR")}${
+                      ? t("api.waitingRequests")
+                      : `${t("api.usageDetail", {
+                          prompt: (usage?.promptTokens ?? 0).toLocaleString(locale),
+                          completion: (usage?.completionTokens ?? 0).toLocaleString(locale),
+                        })}${
                           usage?.tokensPerSec
                             ? ` · ${usage.tokensPerSec} tok/s`
                             : ""
                         }`}
                   </span>
                   <span>
-                    Requisições: {reqCount}
+                    {t("api.requestsCount", { count: reqCount })}
                     {usage?.lastEndpoint ? ` (${usage.lastEndpoint})` : ""}
                   </span>
                 </div>
@@ -481,10 +492,9 @@ console.log(resp.choices[0].message.content);`,
       {/* Dados de conexão */}
       <section className="rounded-2xl border border-zinc-800 bg-zinc-900/60 p-5 space-y-4">
         <div>
-          <h3 className="text-sm font-semibold text-white">Dados de conexão</h3>
+          <h3 className="text-sm font-semibold text-white">{t("api.connectionTitle")}</h3>
           <p className="text-xs text-zinc-400 mt-0.5">
-            API compatível com OpenAI. Use estes dados em qualquer ferramenta que aceite um
-            “endpoint OpenAI personalizado”.
+            {t("api.connectionDesc")}
           </p>
         </div>
         <div className="space-y-2">
@@ -493,13 +503,13 @@ console.log(resp.choices[0].message.content);`,
               key={f.id}
               className="flex items-center gap-3 rounded-xl border border-zinc-800 bg-zinc-950/70 px-3.5 py-2"
             >
-              <span className="w-20 shrink-0 text-[11px] text-zinc-400">{f.label}</span>
+              <span className="w-24 shrink-0 text-[11px] text-zinc-400">{f.label}</span>
               <code className="flex-1 min-w-0 truncate font-mono text-xs text-zinc-100">
                 {f.display ?? f.value}
               </code>
               {f.extra}
               {f.value && (
-                <CopyButton id={f.id} text={f.value} copied={copied} onCopy={copy} />
+                <CopyButton id={f.id} text={f.value} copied={copied} onCopy={copy} title={t("api.copy")} />
               )}
             </div>
           ))}
@@ -508,11 +518,11 @@ console.log(resp.choices[0].message.content);`,
 
       {/* Configurações */}
       <section className="rounded-2xl border border-zinc-800 bg-zinc-900/60 p-5 space-y-4">
-        <h3 className="text-sm font-semibold text-white">Configurações</h3>
+        <h3 className="text-sm font-semibold text-white">{t("api.settingsTitle")}</h3>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div className="space-y-1.5">
             <label className="text-xs text-zinc-300" htmlFor="api-port">
-              Porta fixa
+              {t("api.fixedPort")}
             </label>
             <div className="flex items-center gap-2">
               <input
@@ -534,18 +544,16 @@ console.log(resp.choices[0].message.content);`,
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 text-white transition cursor-pointer"
               >
                 {savingPort && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                Salvar
+                {t("api.save")}
               </button>
             </div>
             <p className="text-[11px] text-zinc-500">
-              {portValid
-                ? "Padrão: 8080. Se estiver ocupada, o Lokal usa outra porta livre temporariamente."
-                : "Informe uma porta entre 1024 e 65535."}
+              {portValid ? t("api.portHint") : t("api.portInvalid")}
             </p>
           </div>
 
           <div className="space-y-1.5">
-            <span className="text-xs text-zinc-300">Chave de acesso</span>
+            <span className="text-xs text-zinc-300">{t("api.accessKey")}</span>
             <div>
               <button
                 type="button"
@@ -553,34 +561,23 @@ console.log(resp.choices[0].message.content);`,
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border border-zinc-800 bg-zinc-950 hover:bg-zinc-800 text-zinc-200 transition cursor-pointer"
               >
                 <KeyRound className="w-3.5 h-3.5" />
-                Gerar nova chave
+                {t("api.regenerateKey")}
               </button>
             </div>
-            <p className="text-[11px] text-zinc-500">
-              A chave é mantida entre reinícios. Gere uma nova se ela tiver vazado.
-            </p>
+            <p className="text-[11px] text-zinc-500">{t("api.keyHint")}</p>
           </div>
         </div>
         <Toggle
           checked={!!settings?.allowLan}
           disabled={!settings || savingToggle}
           onChange={handleToggleLan}
-          label="Permitir acesso pela rede local"
-          description={
-            <>
-              Libera a API para outros dispositivos do mesmo Wi-Fi/rede (celular, notebook). O
-              acesso continua protegido pela API key. Na primeira vez, o Windows pode pedir
-              permissão no Firewall para o <code className="font-mono">llama-server</code>.
-            </>
-          }
+          label={t("api.allowLanLabel")}
+          description={t("api.allowLanDesc")}
         />
         {settings?.allowLan && (
           <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-3.5 py-2.5 flex items-start gap-2 text-[11px] text-amber-200">
             <AlertTriangle className="w-3.5 h-3.5 text-amber-400 shrink-0 mt-0.5" />
-            <span>
-              Qualquer pessoa na sua rede com a API key poderá usar o modelo. Não ative em redes
-              públicas (cafés, aeroportos, hotéis).
-            </span>
+            <span>{t("api.lanWarning")}</span>
           </div>
         )}
       </section>
@@ -588,38 +585,31 @@ console.log(resp.choices[0].message.content);`,
       {/* Modo só servidor */}
       <section className="rounded-2xl border border-zinc-800 bg-zinc-900/60 p-5 space-y-3">
         <div>
-          <h3 className="text-sm font-semibold text-white">Modo só servidor</h3>
-          <p className="text-xs text-zinc-400 mt-0.5">
-            Para quem usa o Lokal apenas como motor de IA para outros programas.
-          </p>
+          <h3 className="text-sm font-semibold text-white">{t("api.serverModeTitle")}</h3>
+          <p className="text-xs text-zinc-400 mt-0.5">{t("api.serverModeDesc")}</p>
         </div>
         <Toggle
           checked={!openChatOnLoad}
           onChange={(v) => onOpenChatOnLoadChange(!v)}
-          label="Não abrir o Chat ao carregar um modelo"
-          description="Ao iniciar um modelo na aba Modelos, você continua na tela atual em vez de ir para o Chat."
+          label={t("api.noOpenChatLabel")}
+          description={t("api.noOpenChatDesc")}
         />
         <Toggle
           checked={!!settings?.keepRunningInTray}
           disabled={!settings || savingToggle}
           onChange={handleToggleTray}
-          label="Continuar rodando na bandeja ao fechar a janela"
-          description="O botão Fechar apenas esconde a janela; o modelo e a API continuam ativos. Use o ícone do Lokal na bandeja do sistema (perto do relógio) para reabrir, parar o modelo ou sair."
+          label={t("api.keepTrayLabel")}
+          description={t("api.keepTrayDesc")}
         />
         <Toggle
           checked={!!settings?.autoLoadLastModel}
           disabled={!settings || savingToggle}
           onChange={handleToggleAutoLoad}
-          label="Carregar automaticamente o último modelo ao abrir o Lokal"
+          label={t("api.autoLoadLabel")}
           description={
-            lastModelFileName ? (
-              <>
-                Inicia o servidor automaticamente ao abrir o app usando{" "}
-                <code className="font-mono text-zinc-200">{lastModelFileName}</code>.
-              </>
-            ) : (
-              "Inicia o servidor automaticamente ao abrir o app com o último modelo carregado."
-            )
+            lastModelFileName
+              ? t("api.autoLoadWithFile", { file: lastModelFileName })
+              : t("api.autoLoadDefault")
           }
         />
       </section>
@@ -627,7 +617,7 @@ console.log(resp.choices[0].message.content);`,
       {/* Exemplos */}
       <section className="rounded-2xl border border-zinc-800 bg-zinc-900/60 overflow-hidden">
         <div className="px-5 pt-4 pb-3 flex flex-wrap items-center justify-between gap-3">
-          <h3 className="text-sm font-semibold text-white">Exemplos de uso</h3>
+          <h3 className="text-sm font-semibold text-white">{t("api.examplesTitle")}</h3>
           <div className="flex items-center gap-1 rounded-xl border border-zinc-800 bg-zinc-950 p-1">
             {(["curl", "python", "javascript"] as ExampleLang[]).map((l) => (
               <button
@@ -647,7 +637,13 @@ console.log(resp.choices[0].message.content);`,
         </div>
         <div className="relative border-t border-zinc-800 bg-zinc-950">
           <div className="absolute top-2 right-2">
-            <CopyButton id={`ex-${lang}`} text={examples[lang]} copied={copied} onCopy={copy} />
+            <CopyButton
+              id={`ex-${lang}`}
+              text={examples[lang]}
+              copied={copied}
+              onCopy={copy}
+              title={t("api.copy")}
+            />
           </div>
           <pre className="px-5 py-4 pr-12 overflow-x-auto font-mono text-[11px] leading-relaxed text-zinc-300">
             {examples[lang]}
@@ -659,24 +655,14 @@ console.log(resp.choices[0].message.content);`,
       <section className="rounded-2xl border border-zinc-800/80 bg-zinc-900/40 p-5 space-y-2">
         <div className="flex items-center gap-2 text-sm font-semibold text-white">
           <Plug className="w-4 h-4 text-indigo-400" />
-          Onde usar
+          {t("api.whereToUseTitle")}
         </div>
         <ul className="text-xs text-zinc-400 space-y-1 list-disc pl-5">
-          <li>
-            <span className="text-zinc-200">VS Code</span>: Continue, Cline, Roo Code (provedor
-            “OpenAI Compatible”).
-          </li>
-          <li>
-            <span className="text-zinc-200">Interfaces</span>: Open WebUI, AnythingLLM, Chatbox.
-          </li>
-          <li>
-            <span className="text-zinc-200">Automação</span>: n8n, LangChain, LlamaIndex, scripts com
-            a biblioteca <code className="font-mono">openai</code>.
-          </li>
+          <li>{t("api.whereVsCode")}</li>
+          <li>{t("api.whereUi")}</li>
+          <li>{t("api.whereAuto")}</li>
         </ul>
-        <p className="text-[11px] text-zinc-500">
-          Mantenha o Lokal aberto com um modelo carregado enquanto usa a API.
-        </p>
+        <p className="text-[11px] text-zinc-500">{t("api.keepOpenNote")}</p>
       </section>
     </div>
   );

@@ -46,8 +46,54 @@ export const ASSISTANT_PROFILES: AssistantProfile[] = [
   },
 ];
 
-export function getProfileById(id: string): AssistantProfile {
-  return (
-    ASSISTANT_PROFILES.find((p) => p.id === id) ?? ASSISTANT_PROFILES[0]
-  );
+export function getLocalizedProfiles(lang: "pt-BR" | "en"): AssistantProfile[] {
+  if (lang === "en") {
+    return [
+      {
+        id: "balanced",
+        label: "Balanced",
+        shortDesc: "Natural for everyday chats and tasks",
+        temperature: 0.7,
+        topP: 0.9,
+        defaultSystemPrompt:
+          "You are a helpful, clear, and direct assistant. Always respond in English unless the user asks for another language.",
+      },
+      {
+        id: "precise",
+        label: "Precise",
+        shortDesc: "Focused on facts, summaries, review, and study",
+        temperature: 0.2,
+        topP: 0.85,
+        defaultSystemPrompt:
+          "You are a precise and objective assistant. Avoid making up information, organize answers clearly, and respond in English.",
+      },
+      {
+        id: "creative",
+        label: "Creative",
+        shortDesc: "Ideal for ideas, stories, and creative writing",
+        temperature: 0.95,
+        topP: 0.95,
+        defaultSystemPrompt:
+          "You are a creative and engaging assistant. Bring original ideas, fluid writing, and respond in English.",
+      },
+      {
+        id: "coding",
+        label: "Coding",
+        shortDesc: "Clean code, technical explanations, and debugging",
+        temperature: 0.25,
+        topP: 0.9,
+        defaultSystemPrompt:
+          "You are a senior software engineer. Write clean, well-structured code and explain clearly in English.",
+      },
+    ];
+  }
+  return ASSISTANT_PROFILES;
+}
+
+export function getProfileById(
+  id: string,
+  lang: "pt-BR" | "en" = "pt-BR"
+): AssistantProfile {
+  const list = getLocalizedProfiles(lang);
+  return list.find((p) => p.id === id) ?? list[0];
 }

@@ -1,11 +1,13 @@
 import { useEffect, useState } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
+import { useI18n } from "../lib/i18n";
 
 function isTauriRuntime(): boolean {
   return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 }
 
 export function WindowControls() {
+  const { t } = useI18n();
   const [maximized, setMaximized] = useState(false);
 
   useEffect(() => {
@@ -70,7 +72,7 @@ export function WindowControls() {
       <button
         type="button"
         onClick={handleMinimize}
-        title="Minimizar"
+        title={t("window.minimize")}
         className="w-[46px] h-full inline-flex items-center justify-center text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800/80 transition-colors cursor-pointer"
       >
         <svg width="10" height="10" viewBox="0 0 10 10" fill="none" aria-hidden="true">
@@ -81,7 +83,7 @@ export function WindowControls() {
       <button
         type="button"
         onClick={handleToggleMaximize}
-        title={maximized ? "Restaurar" : "Maximizar"}
+        title={maximized ? t("window.restore") : t("window.maximize")}
         className="w-[46px] h-full inline-flex items-center justify-center text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800/80 transition-colors cursor-pointer"
       >
         {maximized ? (
@@ -99,7 +101,7 @@ export function WindowControls() {
       <button
         type="button"
         onClick={handleClose}
-        title="Fechar"
+        title={t("window.close")}
         className="w-[46px] h-full inline-flex items-center justify-center text-zinc-400 hover:bg-[#c42b1c] hover:text-white transition-colors cursor-pointer"
       >
         <svg width="10" height="10" viewBox="0 0 10 10" fill="none" aria-hidden="true">

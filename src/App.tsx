@@ -13,6 +13,7 @@ import {
   Download,
   Eye,
   HardDrive,
+  Languages,
   Loader2,
   MessageSquare,
   Moon,
@@ -38,6 +39,7 @@ import {
   type SystemOverview,
 } from "./lib/tauri";
 import { formatBytes } from "./lib/format";
+import { useI18n } from "./lib/i18n";
 import { ModelsView } from "./components/ModelsView";
 import { ChatView } from "./components/ChatView";
 import { ExtensionsView } from "./components/ExtensionsView";
@@ -71,6 +73,7 @@ function readOpenChatOnLoad(): boolean {
 }
 
 export default function App() {
+  const { t, lang, setLang } = useI18n();
   const [activeTab, setActiveTab] = useState<ActiveTab>("models");
   const [tabInitialized, setTabInitialized] = useState(false);
   const [navCollapsed, setNavCollapsed] = useState(false);
@@ -388,7 +391,7 @@ export default function App() {
       if (info.hasUpdate) {
         setUpdateModalOpen(true);
       } else {
-        setUpdateNotice("Você já está na última versão.");
+        setUpdateNotice(t("updater.upToDate"));
         setTimeout(() => setUpdateNotice(null), 3500);
       }
     } catch (err) {
@@ -406,7 +409,7 @@ export default function App() {
       downloadedBytes: 0,
       totalBytes: 0,
       percent: 0,
-      message: "Preparando download da atualização...",
+      message: t("updater.preparing"),
     });
     try {
       await tauriApi.installAppUpdate();
@@ -450,10 +453,10 @@ export default function App() {
     label: string;
     icon: typeof MessageSquare;
   }[] = [
-    { id: "chat", label: "Chat", icon: MessageSquare },
-    { id: "models", label: "Modelos", icon: Boxes },
-    { id: "api", label: "API Local", icon: Network },
-    { id: "extensions", label: "Skills & Plugins", icon: Plug },
+    { id: "chat", label: t("nav.chat"), icon: MessageSquare },
+    { id: "models", label: t("nav.models"), icon: Boxes },
+    { id: "api", label: t("nav.api"), icon: Network },
+    { id: "extensions", label: t("nav.extensions"), icon: Plug },
   ];
 
   return (
@@ -496,7 +499,7 @@ export default function App() {
                     </span>
                   </div>
                   <p className="text-[11px] text-zinc-400 truncate">
-                    IA privada 100% local
+                    {t("nav.tagline")}
                   </p>
                 </div>
               )}
@@ -555,7 +558,7 @@ export default function App() {
             <button
               type="button"
               onClick={() => setTerminalOpen((v) => !v)}
-              title="Abrir/fechar terminal integrado (Ctrl+J)"
+              title={t("nav.terminalTitle")}
               className={`w-full flex items-center ${
                 navCollapsed ? "justify-center px-2" : "justify-between px-3"
               } py-2.5 rounded-xl text-xs font-medium transition cursor-pointer gap-2.5 ${
@@ -566,7 +569,7 @@ export default function App() {
             >
               <span className="flex items-center gap-2.5 min-w-0">
                 <Terminal className="w-4 h-4 shrink-0" />
-                {!navCollapsed && <span className="truncate">Terminal</span>}
+                {!navCollapsed && <span className="truncate">{t("nav.terminal")}</span>}
               </span>
               {!navCollapsed && (
                 <kbd className="text-[10px] px-1.5 py-0.5 rounded bg-zinc-900 border border-zinc-800 text-zinc-500 font-mono">
@@ -577,11 +580,11 @@ export default function App() {
 
             <button
               type="button"
-              onClick={() => setTheme((t) => (t === "dark" ? "light" : "dark"))}
+              onClick={() => setTheme((th) => (th === "dark" ? "light" : "dark"))}
               title={
                 theme === "dark"
-                  ? "Mudar para Atelier Claro"
-                  : "Mudar para Atelier Escuro"
+                  ? t("nav.switchToLight")
+                  : t("nav.switchToDark")
               }
               className={`w-full flex items-center ${
                 navCollapsed ? "justify-center px-2" : "justify-between px-3"
@@ -595,7 +598,7 @@ export default function App() {
                 )}
                 {!navCollapsed && (
                   <span className="truncate">
-                    {theme === "dark" ? "Tema claro" : "Tema escuro"}
+                    {theme === "dark" ? t("nav.themeLight") : t("nav.themeDark")}
                   </span>
                 )}
               </span>
@@ -608,12 +611,33 @@ export default function App() {
 
             <button
               type="button"
+              onClick={() => setLang(lang === "pt-BR" ? "en" : "pt-BR")}
+              title={t("nav.language")}
+              className={`w-full flex items-center ${
+                navCollapsed ? "justify-center px-2" : "justify-between px-3"
+              } py-2.5 rounded-xl text-xs font-medium text-zinc-400 hover:text-zinc-100 hover:bg-zinc-900 transition cursor-pointer gap-2.5`}
+            >
+              <span className="flex items-center gap-2.5 min-w-0">
+                <Languages className="w-4 h-4 shrink-0" />
+                {!navCollapsed && (
+                  <span className="truncate">{t("nav.language")}</span>
+                )}
+              </span>
+              {!navCollapsed && (
+                <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-zinc-900 border border-zinc-800 text-zinc-400">
+                  {lang === "pt-BR" ? "PT-BR" : "EN"}
+                </span>
+              )}
+            </button>
+
+            <button
+              type="button"
               onClick={handleCheckAppUpdate}
               disabled={checkingUpdate}
               title={
                 updateInfo?.hasUpdate
-                  ? `Nova versão v${updateInfo.latestVersion} disponível`
-                  : "Verificar atualizações no GitHub"
+                  ? t("updater.availableTitle", { version: updateInfo.latestVersion })
+                  : t("updater.checkTitle")
               }
               className={`w-full flex items-center ${
                 navCollapsed ? "justify-center px-2" : "justify-between px-3"
@@ -632,14 +656,14 @@ export default function App() {
                 {!navCollapsed && (
                   <span className="truncate">
                     {updateInfo?.hasUpdate
-                      ? `Atualizar v${updateInfo.latestVersion}`
-                      : updateNotice ?? "Atualizações"}
+                      ? t("updater.availableShort", { version: updateInfo.latestVersion })
+                      : updateNotice ?? t("updater.check")}
                   </span>
                 )}
               </span>
               {!navCollapsed && updateInfo?.hasUpdate && (
                 <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-200 font-medium">
-                  Nova
+                  {t("updater.newBadge")}
                 </span>
               )}
             </button>
@@ -654,10 +678,10 @@ export default function App() {
                 <div
                   title={
                     engine.serverRunning
-                      ? `Modelo ativo: ${engine.loadedModelName ?? "Ativo"} (${effectiveCtxSize / 1024}K)`
+                      ? `${t("sidebar.modelActive")}: ${engine.loadedModelName ?? t("sidebar.modelActive")} (${effectiveCtxSize / 1024}K)`
                       : engine.installed
-                        ? "Motor pronto"
-                        : "Configuração inicial"
+                        ? t("sidebar.engineReady")
+                        : t("sidebar.initialSetup")
                   }
                   className="flex items-center justify-center py-1.5"
                 >
@@ -676,7 +700,7 @@ export default function App() {
                 type="button"
                 onClick={refreshAll}
                 disabled={loadingInit}
-                title="Atualizar status"
+                title={t("sidebar.refreshStatus")}
                 className="w-full flex items-center justify-center p-2 rounded-xl border border-zinc-800 bg-zinc-900 hover:bg-zinc-800 text-zinc-300 transition cursor-pointer"
               >
                 <RefreshCw
@@ -709,10 +733,10 @@ export default function App() {
                     />
                     <span className="font-medium truncate">
                       {engine.serverRunning
-                        ? engine.loadedModelName ?? "Modelo ativo"
+                        ? engine.loadedModelName ?? t("sidebar.modelActive")
                         : engine.installed
-                          ? "Motor pronto"
-                          : "Configuração inicial"}
+                          ? t("sidebar.engineReady")
+                          : t("sidebar.initialSetup")}
                     </span>
                     {engine.serverRunning && engine.visionSupported && (
                       <span
@@ -729,7 +753,7 @@ export default function App() {
                   type="button"
                   onClick={refreshAll}
                   disabled={loadingInit}
-                  title="Atualizar status"
+                  title={t("sidebar.refreshStatus")}
                   className="p-2 rounded-xl border border-zinc-800 bg-zinc-900 hover:bg-zinc-800 text-zinc-300 transition cursor-pointer shrink-0"
                 >
                   <RefreshCw
@@ -768,7 +792,7 @@ export default function App() {
                         className="flex-1 inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-medium border border-rose-500/35 bg-rose-500/15 hover:bg-rose-500/25 disabled:opacity-50 text-rose-200 transition cursor-pointer"
                       >
                         <Square className="w-3 h-3" />
-                        Desligar
+                        {t("sidebar.stop")}
                       </button>
                     ) : (
                       <button
@@ -793,7 +817,7 @@ export default function App() {
                         ) : (
                           <Play className="w-3.5 h-3.5" />
                         )}
-                        {startingModelPath ? "Ligando..." : "Ligar"}
+                        {startingModelPath ? t("sidebar.starting") : t("sidebar.start")}
                       </button>
                     )}
 
@@ -896,10 +920,10 @@ export default function App() {
               className="text-xs font-semibold text-zinc-200"
             >
               {activeTab === "models"
-                ? "Modelos e motor"
+                ? t("headers.models")
                 : activeTab === "api"
-                  ? "API local (compatível com OpenAI)"
-                  : "Skills e plugins"}
+                  ? t("headers.api")
+                  : t("headers.extensions")}
             </span>
           </div>
 
@@ -924,8 +948,11 @@ export default function App() {
                       <div className="flex items-center gap-2 flex-wrap">
                         <h2 className="text-sm font-semibold text-white">
                           {engine?.installed
-                            ? `Motor llama.cpp ${engine.version ?? ""} (${(engine.backend ?? "auto").toUpperCase()})`
-                            : "Preparar motor de IA (llama.cpp)"}
+                            ? t("modelsShell.engineReadyTitle", {
+                                version: engine.version ?? "",
+                                backend: (engine.backend ?? "auto").toUpperCase(),
+                              })
+                            : t("modelsShell.engineSetupTitle")}
                         </h2>
                         {overview && (
                           <span className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-300 border border-emerald-500/25">
@@ -941,7 +968,7 @@ export default function App() {
                                 ? ` (${overview.hardware.primaryGpu.vramGb.toFixed(1)} GB VRAM)`
                                 : ""
                             } · ${overview.hardware.cpuName} · ${overview.hardware.totalRamGb.toFixed(0)} GB RAM`
-                          : "Analisando hardware..."}
+                          : t("modelsShell.analyzing")}
                       </p>
                     </div>
                   </div>
@@ -952,7 +979,7 @@ export default function App() {
                       onClick={() => setShowSystemDetails((v) => !v)}
                       className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-medium border border-zinc-800 bg-zinc-950 hover:bg-zinc-800 text-zinc-300 transition cursor-pointer"
                     >
-                      <span>Detalhes do sistema</span>
+                      <span>{t("modelsShell.systemDetails")}</span>
                       {showSystemDetails || !engine?.installed ? (
                         <ChevronUp className="w-3.5 h-3.5" />
                       ) : (
@@ -974,10 +1001,10 @@ export default function App() {
                         <Download className="w-3.5 h-3.5" />
                       )}
                       {installingEngine
-                        ? "Instalando..."
+                        ? t("modelsShell.installing")
                         : engine?.installed
-                          ? "Atualizar motor"
-                          : "Instalar motor automaticamente"}
+                          ? t("modelsShell.updateEngine")
+                          : t("modelsShell.installEngine")}
                     </button>
                   </div>
                 </div>
@@ -1177,12 +1204,12 @@ export default function App() {
                 </div>
                 <div>
                   <h3 className="text-sm font-semibold text-white">
-                    Nova versão disponível: v{updateInfo.latestVersion}
+                    {t("updater.modalTitle", { version: updateInfo.latestVersion })}
                   </h3>
                   <p className="text-xs text-zinc-400 mt-0.5">
-                    Versão atual: v{updateInfo.currentVersion}
+                    {t("updater.currentVersion", { version: updateInfo.currentVersion })}
                     {updateInfo.installerSize
-                      ? ` · Instalador: ${formatBytes(updateInfo.installerSize)}`
+                      ? ` · ${t("updater.installerSize", { size: formatBytes(updateInfo.installerSize) })}`
                       : ""}
                   </p>
                 </div>
@@ -1193,7 +1220,7 @@ export default function App() {
                 onClick={() => setUpdateModalOpen(false)}
                 className="text-xs text-zinc-400 hover:text-white disabled:opacity-40 cursor-pointer"
               >
-                Fechar
+                {t("updater.close")}
               </button>
             </div>
 
@@ -1238,7 +1265,7 @@ export default function App() {
                 }}
                 className="text-xs text-zinc-400 hover:text-zinc-200 underline underline-offset-2 cursor-pointer"
               >
-                Ver release no GitHub
+                {t("updater.viewOnGithub")}
               </button>
 
               <div className="flex items-center gap-2">
@@ -1248,7 +1275,7 @@ export default function App() {
                   onClick={() => setUpdateModalOpen(false)}
                   className="px-3.5 py-2 rounded-xl text-xs font-medium border border-zinc-700 bg-zinc-800 hover:bg-zinc-700 disabled:opacity-40 text-zinc-200 transition cursor-pointer"
                 >
-                  Depois
+                  {t("updater.later")}
                 </button>
                 <button
                   type="button"
@@ -1261,7 +1288,7 @@ export default function App() {
                   ) : (
                     <Download className="w-3.5 h-3.5" />
                   )}
-                  {installingUpdate ? "Baixando..." : "Baixar e atualizar"}
+                  {installingUpdate ? t("updater.downloading") : t("updater.downloadAndInstall")}
                 </button>
               </div>
             </div>

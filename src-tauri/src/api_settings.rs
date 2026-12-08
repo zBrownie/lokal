@@ -8,6 +8,18 @@ use uuid::Uuid;
 pub const DEFAULT_API_PORT: u16 = 8080;
 const SETTINGS_FILE: &str = "api_settings.json";
 
+fn default_language() -> String {
+    "pt-BR".to_string()
+}
+
+pub fn normalize_language(raw: &str) -> String {
+    if raw.trim().to_ascii_lowercase().starts_with("en") {
+        "en".to_string()
+    } else {
+        "pt-BR".to_string()
+    }
+}
+
 /// Configurações persistentes da API local (porta fixa + chave estável),
 /// para que ferramentas externas (VS Code, scripts, Open WebUI...) consigam
 /// se conectar sempre no mesmo endereço.
@@ -31,6 +43,9 @@ pub struct ApiSettings {
     pub last_ctx_size: Option<u32>,
     #[serde(default)]
     pub last_gpu_layers: Option<i32>,
+    /// Idioma da interface ("pt-BR" ou "en")
+    #[serde(default = "default_language")]
+    pub language: String,
 }
 
 impl Default for ApiSettings {
@@ -44,6 +59,7 @@ impl Default for ApiSettings {
             last_model_path: None,
             last_ctx_size: None,
             last_gpu_layers: None,
+            language: default_language(),
         }
     }
 }
@@ -136,6 +152,13 @@ pub fn set_keep_running_in_tray(app: &AppHandle, keep: bool) -> Result<ApiSettin
 pub fn set_auto_load_last_model(app: &AppHandle, enabled: bool) -> Result<ApiSettings, String> {
     let mut settings = load(app)?;
     settings.auto_load_last_model = enabled;
+    save(app, &settings)?;
+    Ok(settings)
+}
+
+pub fn set_language(app: &AppHandle, language: &str) -> Result<ApiSettings, String> {
+    let mut settings = load(app)?;
+    settings.language = normalize_language(language);
     save(app, &settings)?;
     Ok(settings)
 }

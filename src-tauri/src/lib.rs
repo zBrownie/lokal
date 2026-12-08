@@ -117,6 +117,13 @@ fn set_auto_load_last_model(app: AppHandle, enabled: bool) -> Result<ApiSettings
 }
 
 #[tauri::command]
+fn set_app_language(app: AppHandle, language: String) -> Result<ApiSettings, String> {
+    let settings = api_settings::set_language(&app, &language)?;
+    refresh_tray(&app);
+    Ok(settings)
+}
+
+#[tauri::command]
 fn get_api_usage(state: State<'_, EngineState>) -> ApiUsageStats {
     state.api_usage()
 }
@@ -148,7 +155,9 @@ fn show_main_window(app: &AppHandle) {
 struct TrayMenuState {
     model_item: tauri::menu::MenuItem<tauri::Wry>,
     context_item: tauri::menu::MenuItem<tauri::Wry>,
+    open_item: tauri::menu::MenuItem<tauri::Wry>,
     stop_item: tauri::menu::MenuItem<tauri::Wry>,
+    quit_item: tauri::menu::MenuItem<tauri::Wry>,
 }
 
 fn format_thousands(n: u64) -> String {
@@ -178,6 +187,9 @@ pub fn refresh_tray(app: &AppHandle) {
     let Some(engine_state) = app.try_state::<EngineState>() else {
         return;
     };
+    let is_en = api_settings::load(app)
+        .map(|s| s.language == "en")
+        .unwrap_or(false);
     let summary = engine_state.running_summary();
     let usage = engine_state.api_usage();
 
@@ -192,7 +204,7 @@ pub fn refresh_tray(app: &AppHandle) {
             let used_fmt = format_thousands(used);
             let limit_fmt = format_thousands(ctx_limit as u64);
             let active_tag = if usage.active_requests > 0 {
-                " (processando...)"
+                if is_en { " (processing...)" } else { " (processando...)" }
             } else {
                 ""
             };
@@ -200,28 +212,42 @@ pub fn refresh_tray(app: &AppHandle) {
                 .tokens_per_sec
                 .map(|t| format!(" · {t:.1} tok/s"))
                 .unwrap_or_default();
+            let ctx_word = if is_en { "Context" } else { "Contexto" };
+            let ai_word = if is_en { "AI" } else { "IA" };
 
             let tip = format!(
-                "Lokal — {}\nContexto: {} / {} ({}%){}",
+                "Lokal — {}\n{}: {} / {} ({}%){}",
                 truncate_str(&model_name, 45),
+                ctx_word,
                 used_fmt,
                 limit_fmt,
                 pct,
                 active_tag
             );
-            let m_lbl = format!("IA: {}", truncate_str(&model_name, 48));
+            let m_lbl = format!("{}: {}", ai_word, truncate_str(&model_name, 48));
             let c_lbl = format!(
-                "Contexto: {} / {} ({}%){}{}",
-                used_fmt, limit_fmt, pct, tps_tag, active_tag
+                "{}: {} / {} ({}%){}{}",
+                ctx_word, used_fmt, limit_fmt, pct, tps_tag, active_tag
             );
             (tip, m_lbl, c_lbl, true)
         }
-        None => (
-            "Lokal — Nenhum modelo ativo".to_string(),
-            "IA: Nenhuma carregada".to_string(),
-            "Contexto: —".to_string(),
-            false,
-        ),
+        None => {
+            if is_en {
+                (
+                    "Lokal — No active model".to_string(),
+                    "AI: None loaded".to_string(),
+                    "Context: —".to_string(),
+                    false,
+                )
+            } else {
+                (
+                    "Lokal — Nenhum modelo ativo".to_string(),
+                    "IA: Nenhuma carregada".to_string(),
+                    "Contexto: —".to_string(),
+                    false,
+                )
+            }
+        }
     };
 
     if let Some(tray) = app.tray_by_id("lokal-tray") {
@@ -230,6 +256,17 @@ pub fn refresh_tray(app: &AppHandle) {
     if let Some(menu_state) = app.try_state::<TrayMenuState>() {
         let _ = menu_state.model_item.set_text(model_label);
         let _ = menu_state.context_item.set_text(context_label);
+        let _ = menu_state
+            .open_item
+            .set_text(if is_en { "Open Lokal" } else { "Abrir Lokal" });
+        let _ = menu_state.stop_item.set_text(if is_en {
+            "Stop loaded model"
+        } else {
+            "Parar modelo carregado"
+        });
+        let _ = menu_state
+            .quit_item
+            .set_text(if is_en { "Quit Lokal" } else { "Sair do Lokal" });
         let _ = menu_state.stop_item.set_enabled(can_stop);
     }
 }
@@ -268,7 +305,9 @@ fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
     app.manage(TrayMenuState {
         model_item,
         context_item,
+        open_item: open,
         stop_item: stop,
+        quit_item: quit,
     });
 
     let mut builder = TrayIconBuilder::with_id("lokal-tray")
@@ -717,6 +756,8 @@ pub fn run() {
         .setup(|app| {
             if let Err(e) = setup_tray(app.handle()) {
                 eprintln!("[Lokal] Não foi possível criar o ícone na bandeja: {e}");
+            } else {
+                refresh_tray(app.handle());
             }
 
             if let Ok(settings) = api_settings::load(app.handle()) {
@@ -782,6 +823,7 @@ pub fn run() {
             set_api_allow_lan,
             set_keep_running_in_tray,
             set_auto_load_last_model,
+            set_app_language,
             get_api_usage,
             reset_api_usage,
             check_app_update,
