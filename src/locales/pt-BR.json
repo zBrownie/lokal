@@ -338,6 +338,8 @@
     "checkpointBanner": "Checkpoint: {{count}} arquivo(s) alterado(s) na última resposta.",
     "undoChanges": "Desfazer alterações",
     "roundLimitBanner": "O assistente atingiu o limite de 25 etapas seguidas nesta resposta.",
+    "toolsFallbackBanner": "Este modelo/template rejeitou o envio de ferramentas (tools) e respondeu apenas em modo texto.",
+    "toolsFallbackHint": "Para editar arquivos ou usar ferramentas automaticamente, utilize um modelo com suporte a tool calling (ex.: Qwen 3).",
     "continueTask": "Continuar tarefa",
     "continuePrompt": "Continue de onde parou e conclua a tarefa.",
     "overflowTitle": "Este PDF/conversa passou da memória atual ({{ctx}}K)",
