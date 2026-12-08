@@ -1,3 +1,4 @@
+use crate::api_proxy::{ApiUsageStats, ApiUsageTracker, ProxyHandle};
 use crate::hardware::HardwareProfile;
 use crate::models;
 use crate::planner::{evaluate_model_fit, recommend_engine, ModelFitReport};
@@ -168,6 +169,7 @@ struct RunningServer {
     ctx_size: u32,
     gpu_layers: i32,
     recovery_note: Option<String>,
+    proxy: Option<ProxyHandle>,
     #[cfg(windows)]
     _job: Option<WindowsJob>,
 }
@@ -175,6 +177,8 @@ struct RunningServer {
 #[derive(Clone)]
 pub struct EngineState {
     inner: Arc<Mutex<EngineInner>>,
+    usage: ApiUsageTracker,
+    summary: Arc<std::sync::Mutex<Option<(String, u32)>>>,
 }
 
 struct EngineInner {
@@ -191,7 +195,27 @@ impl EngineState {
                 logs: VecDeque::with_capacity(MAX_LOG_LINES),
                 installing: false,
             })),
+            usage: ApiUsageTracker::new(),
+            summary: Arc::new(std::sync::Mutex::new(None)),
         }
+    }
+
+    pub fn running_summary(&self) -> Option<(String, u32)> {
+        self.summary.lock().ok().and_then(|g| g.clone())
+    }
+
+    fn set_running_summary(&self, val: Option<(String, u32)>) {
+        if let Ok(mut g) = self.summary.lock() {
+            *g = val;
+        }
+    }
+
+    pub fn usage_tracker(&self) -> ApiUsageTracker {
+        self.usage.clone()
+    }
+
+    pub fn api_usage(&self) -> ApiUsageStats {
+        self.usage.snapshot()
     }
 
     pub async fn push_log(&self, app: &AppHandle, line: String) {
@@ -216,6 +240,8 @@ impl EngineState {
         if let Some(srv) = guard.running.as_mut() {
             if let Ok(Some(_)) = srv.child.try_wait() {
                 guard.running = None;
+                self.set_running_summary(None);
+                crate::refresh_tray(app);
             }
         }
 
@@ -288,6 +314,9 @@ impl EngineState {
             let _ = srv.child.kill().await;
             let _ = srv.child.wait().await;
             drop(guard);
+            self.set_running_summary(None);
+            self.usage.reset(app);
+            crate::refresh_tray(app);
             self.push_log(app, "[Lokal] Servidor encerrado com sucesso.".to_string())
                 .await;
         }
@@ -298,6 +327,7 @@ impl EngineState {
         if let Ok(mut guard) = self.inner.try_lock() {
             if let Some(mut srv) = guard.running.take() {
                 let _ = srv.child.start_kill();
+                self.set_running_summary(None);
             }
         }
     }
@@ -753,10 +783,6 @@ fn find_free_port() -> Result<u16, String> {
     Ok(port)
 }
 
-fn is_port_available(port: u16, host: &str) -> bool {
-    TcpListener::bind((host, port)).is_ok()
-}
-
 fn model_alias_from_name(model_name: &str) -> String {
     let trimmed = model_name.trim();
     let lower = trimmed.to_lowercase();
@@ -812,11 +838,7 @@ async fn try_launch_server_once(
 ) -> Result<EngineStatus, LaunchAttemptError> {
     let settings = crate::api_settings::load(app).map_err(LaunchAttemptError::Fatal)?;
     let host = if settings.allow_lan { "0.0.0.0" } else { "127.0.0.1" };
-    let (port, port_fallback) = if is_port_available(settings.port, host) {
-        (settings.port, false)
-    } else {
-        (find_free_port().map_err(LaunchAttemptError::Fatal)?, true)
-    };
+    let internal_port = find_free_port().map_err(LaunchAttemptError::Fatal)?;
     let api_key = settings.api_key.clone();
     let model_alias = model_alias_from_name(model_name);
 
@@ -827,9 +849,9 @@ async fn try_launch_server_once(
         .arg("--alias")
         .arg(&model_alias)
         .arg("--host")
-        .arg(host)
+        .arg("127.0.0.1")
         .arg("--port")
-        .arg(port.to_string())
+        .arg(internal_port.to_string())
         .arg("--api-key")
         .arg(&api_key)
         .arg("--jinja")
@@ -864,34 +886,12 @@ async fn try_launch_server_once(
         guard.logs.clear();
     }
 
-    if settings.allow_lan {
-        state
-            .push_log(
-                app,
-                "[Lokal] Acesso pela rede local ativado: o servidor aceitará conexões de outros dispositivos (protegido pela API key).".to_string(),
-            )
-            .await;
-    }
-
-    if port_fallback {
-        state
-            .push_log(
-                app,
-                format!(
-                    "[Lokal] A porta configurada {} está ocupada por outro programa; usando a porta {} nesta sessão.",
-                    settings.port, port
-                ),
-            )
-            .await;
-    }
-
     state
         .push_log(
             app,
             format!(
-                "[Lokal] Iniciando {} na porta {} (GPU layers: {}, contexto: {}, threads: {}{})",
+                "[Lokal] Iniciando {} (GPU layers: {}, contexto: {}, threads: {}{})",
                 model_name,
-                port,
                 gpu_layers,
                 ctx_size,
                 threads,
@@ -937,10 +937,10 @@ async fn try_launch_server_once(
         let mut guard = state.inner.lock().await;
         guard.running = Some(RunningServer {
             child,
-            port,
+            port: settings.port,
             api_key: api_key.clone(),
             model_alias: model_alias.clone(),
-            port_fallback,
+            port_fallback: false,
             lan_enabled: settings.allow_lan,
             model_path: model_path.to_string(),
             model_name: model_name.to_string(),
@@ -948,13 +948,14 @@ async fn try_launch_server_once(
             ctx_size,
             gpu_layers,
             recovery_note,
+            proxy: None,
             #[cfg(windows)]
             _job: job,
         });
     }
 
     let client = reqwest::Client::new();
-    let health_url = format!("http://127.0.0.1:{port}/health");
+    let health_url = format!("http://127.0.0.1:{internal_port}/health");
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(90);
 
     loop {
@@ -997,10 +998,75 @@ async fn try_launch_server_once(
             .await
         {
             if resp.status().is_success() {
+                state.usage.reset(app);
+
+                let (proxy, port_fallback) = match crate::api_proxy::start_proxy(
+                    host,
+                    settings.port,
+                    internal_port,
+                    state.usage_tracker(),
+                    app.clone(),
+                )
+                .await
+                {
+                    Ok(p) => (p, false),
+                    Err(_) => {
+                        match crate::api_proxy::start_proxy(
+                            host,
+                            0,
+                            internal_port,
+                            state.usage_tracker(),
+                            app.clone(),
+                        )
+                        .await
+                        {
+                            Ok(p) => (p, true),
+                            Err(e) => {
+                                let _ = state.stop_server(app).await;
+                                return Err(LaunchAttemptError::Fatal(e));
+                            }
+                        }
+                    }
+                };
+
+                let public_port = proxy.port;
+                {
+                    let mut guard = state.inner.lock().await;
+                    if let Some(srv) = guard.running.as_mut() {
+                        srv.port = public_port;
+                        srv.port_fallback = port_fallback;
+                        srv.proxy = Some(proxy);
+                    }
+                }
+
+                if settings.allow_lan {
+                    state
+                        .push_log(
+                            app,
+                            "[Lokal] Acesso pela rede local ativado: o servidor aceitará conexões de outros dispositivos (protegido pela API key).".to_string(),
+                        )
+                        .await;
+                }
+
+                if port_fallback {
+                    state
+                        .push_log(
+                            app,
+                            format!(
+                                "[Lokal] A porta configurada {} está ocupada por outro programa; usando a porta {} nesta sessão.",
+                                settings.port, public_port
+                            ),
+                        )
+                        .await;
+                }
+
+                state.set_running_summary(Some((model_alias.clone(), ctx_size)));
+                crate::refresh_tray(app);
+
                 state
                     .push_log(
                         app,
-                        format!("[Lokal] Modelo {} pronto na porta {}!", model_name, port),
+                        format!("[Lokal] Modelo {} pronto na porta {}!", model_name, public_port),
                     )
                     .await;
                 return state.status(app).await.map_err(LaunchAttemptError::Fatal);

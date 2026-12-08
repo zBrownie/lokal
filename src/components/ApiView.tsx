@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import {
+  Activity,
   AlertTriangle,
   Check,
   Copy,
@@ -11,7 +12,12 @@ import {
   RefreshCw,
   Server,
 } from "lucide-react";
-import { tauriApi, type ApiSettings, type EngineStatus } from "../lib/tauri";
+import {
+  tauriApi,
+  type ApiSettings,
+  type ApiUsageStats,
+  type EngineStatus,
+} from "../lib/tauri";
 
 interface ApiViewProps {
   engine: EngineStatus | null;
@@ -123,6 +129,7 @@ export function ApiView({
   onError,
 }: ApiViewProps) {
   const [settings, setSettings] = useState<ApiSettings | null>(null);
+  const [usage, setUsage] = useState<ApiUsageStats | null>(null);
   const [portInput, setPortInput] = useState("");
   const [savingPort, setSavingPort] = useState(false);
   const [showKey, setShowKey] = useState(false);
@@ -137,6 +144,23 @@ export function ApiView({
         setPortInput(String(s.port));
       })
       .catch((err) => onError(String(err)));
+
+    tauriApi
+      .getApiUsage()
+      .then((u) => setUsage(u))
+      .catch(() => {});
+
+    let unlisten: (() => void) | undefined;
+    tauriApi
+      .onApiUsageUpdated((u) => setUsage(u))
+      .then((fn) => {
+        unlisten = fn;
+      })
+      .catch(() => {});
+
+    return () => {
+      unlisten?.();
+    };
   }, []);
 
   const running = !!engine?.serverRunning;
@@ -368,6 +392,90 @@ console.log(resp.choices[0].message.content);`,
             Reiniciar agora
           </button>
         </div>
+      )}
+
+      {running && (
+        <section className="rounded-2xl border border-zinc-800 bg-zinc-900/60 p-5 space-y-3">
+          {(() => {
+            const ctxLimit = engine?.activeCtxSize ?? 0;
+            const used = usage?.totalTokens ?? 0;
+            const pct =
+              ctxLimit > 0
+                ? Math.min(100, Math.round((used / ctxLimit) * 100))
+                : 0;
+            const barColor =
+              pct >= 85
+                ? "bg-rose-500"
+                : pct >= 65
+                  ? "bg-amber-500"
+                  : "bg-emerald-500";
+            const active = (usage?.activeRequests ?? 0) > 0;
+            const reqCount = usage?.requestCount ?? 0;
+
+            return (
+              <>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <Activity className="w-4 h-4 text-indigo-400" />
+                    <h3 className="text-sm font-semibold text-white">
+                      Uso de contexto em tempo real
+                    </h3>
+                    {active && (
+                      <span className="inline-flex items-center gap-1.5 text-[10px] font-medium px-2 py-0.5 rounded-full bg-indigo-500/15 text-indigo-300 border border-indigo-500/30">
+                        <span className="w-1.5 h-1.5 rounded-full bg-indigo-400 animate-pulse" />
+                        Processando
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-3 text-xs font-mono text-zinc-200">
+                    <span>
+                      {used.toLocaleString("pt-BR")} /{" "}
+                      {ctxLimit > 0 ? ctxLimit.toLocaleString("pt-BR") : "—"}{" "}
+                      tokens ({pct}%)
+                    </span>
+                    {reqCount > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          tauriApi
+                            .resetApiUsage()
+                            .then((u) => setUsage(u))
+                            .catch(() => {});
+                        }}
+                        className="text-[11px] font-sans text-zinc-400 hover:text-zinc-200 transition cursor-pointer"
+                      >
+                        Zerar
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                <div className="w-full h-2 rounded-full bg-zinc-800 overflow-hidden">
+                  <div
+                    className={`h-full transition-all duration-300 ${barColor}`}
+                    style={{ width: `${used > 0 ? Math.max(2, pct) : 0}%` }}
+                  />
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-zinc-400">
+                  <span>
+                    {reqCount === 0
+                      ? "Aguardando requisições na API (ex.: Claude Code, VS Code, scripts)..."
+                      : `Prompt: ${(usage?.promptTokens ?? 0).toLocaleString("pt-BR")} · Resposta: ${(usage?.completionTokens ?? 0).toLocaleString("pt-BR")}${
+                          usage?.tokensPerSec
+                            ? ` · ${usage.tokensPerSec} tok/s`
+                            : ""
+                        }`}
+                  </span>
+                  <span>
+                    Requisições: {reqCount}
+                    {usage?.lastEndpoint ? ` (${usage.lastEndpoint})` : ""}
+                  </span>
+                </div>
+              </>
+            );
+          })()}
+        </section>
       )}
 
       {/* Dados de conexão */}
