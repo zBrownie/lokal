@@ -1,3 +1,4 @@
+mod api_settings;
 mod attachments;
 mod db;
 mod engine;
@@ -9,6 +10,7 @@ mod terminal;
 mod tools;
 mod workspace;
 
+use api_settings::ApiSettings;
 use attachments::{AttachmentPayload, ImageAttachmentPayload};
 use db::{AddMessageRequest, ChatMessage, Conversation, DbState};
 use engine::{EngineState, EngineStatus, LocalModelInspection, StartServerRequest};
@@ -22,7 +24,7 @@ use models::{
 };
 use planner::EngineRecommendation;
 use serde::Serialize;
-use tauri::{AppHandle, Manager, RunEvent, State};
+use tauri::{AppHandle, Emitter, Manager, RunEvent, State, WindowEvent};
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -78,6 +80,89 @@ async fn start_llama_server(
 ) -> Result<EngineStatus, String> {
     let hw = hardware::detect_hardware();
     engine::start_server(&app, &state, &hw, request).await
+}
+
+#[tauri::command]
+fn get_api_settings(app: AppHandle) -> Result<ApiSettings, String> {
+    api_settings::load(&app)
+}
+
+#[tauri::command]
+fn update_api_port(app: AppHandle, port: u16) -> Result<ApiSettings, String> {
+    api_settings::set_port(&app, port)
+}
+
+#[tauri::command]
+fn regenerate_api_key(app: AppHandle) -> Result<ApiSettings, String> {
+    api_settings::regenerate_key(&app)
+}
+
+#[tauri::command]
+fn set_api_allow_lan(app: AppHandle, allow: bool) -> Result<ApiSettings, String> {
+    api_settings::set_allow_lan(&app, allow)
+}
+
+#[tauri::command]
+fn set_keep_running_in_tray(app: AppHandle, keep: bool) -> Result<ApiSettings, String> {
+    api_settings::set_keep_running_in_tray(&app, keep)
+}
+
+#[tauri::command]
+fn set_auto_load_last_model(app: AppHandle, enabled: bool) -> Result<ApiSettings, String> {
+    api_settings::set_auto_load_last_model(&app, enabled)
+}
+
+fn show_main_window(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.show();
+        let _ = window.unminimize();
+        let _ = window.set_focus();
+    }
+}
+
+fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
+    use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
+    use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+
+    let open = MenuItem::with_id(app, "tray_open", "Abrir Lokal", true, None::<&str>)?;
+    let stop = MenuItem::with_id(app, "tray_stop", "Parar modelo carregado", true, None::<&str>)?;
+    let separator = PredefinedMenuItem::separator(app)?;
+    let quit = MenuItem::with_id(app, "tray_quit", "Sair do Lokal", true, None::<&str>)?;
+    let menu = Menu::with_items(app, &[&open, &stop, &separator, &quit])?;
+
+    let mut builder = TrayIconBuilder::with_id("lokal-tray")
+        .tooltip("Lokal — IA local")
+        .menu(&menu)
+        .show_menu_on_left_click(false)
+        .on_menu_event(|app, event| match event.id().as_ref() {
+            "tray_open" => show_main_window(app),
+            "tray_stop" => {
+                let app = app.clone();
+                tauri::async_runtime::spawn(async move {
+                    let state = app.state::<EngineState>().inner().clone();
+                    let _ = state.stop_server(&app).await;
+                    let _ = app.emit("engine-status-changed", ());
+                });
+            }
+            "tray_quit" => app.exit(0),
+            _ => {}
+        })
+        .on_tray_icon_event(|tray, event| {
+            if let TrayIconEvent::Click {
+                button: MouseButton::Left,
+                button_state: MouseButtonState::Up,
+                ..
+            } = event
+            {
+                show_main_window(tray.app_handle());
+            }
+        });
+
+    if let Some(icon) = app.default_window_icon() {
+        builder = builder.icon(icon.clone());
+    }
+    builder.build(app)?;
+    Ok(())
 }
 
 #[tauri::command]
@@ -471,12 +556,69 @@ pub fn run() {
     let terminal_state = TerminalState::new();
 
     let app = tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            show_main_window(app);
+        }))
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .manage(engine_state)
         .manage(download_manager)
         .manage(db_state)
         .manage(terminal_state)
+        .setup(|app| {
+            if let Err(e) = setup_tray(app.handle()) {
+                eprintln!("[Lokal] Não foi possível criar o ícone na bandeja: {e}");
+            }
+
+            if let Ok(settings) = api_settings::load(app.handle()) {
+                if settings.auto_load_last_model {
+                    if let Some(model_path) = settings.last_model_path {
+                        let app_handle = app.handle().clone();
+                        tauri::async_runtime::spawn(async move {
+                            let bin_exists = engine::engine_dir(&app_handle)
+                                .map(|d| engine::server_binary_path(&d).exists())
+                                .unwrap_or(false);
+                            if !bin_exists || !std::path::Path::new(&model_path).exists() {
+                                return;
+                            }
+                            let state = app_handle.state::<EngineState>().inner().clone();
+                            let hw = hardware::detect_hardware();
+                            let req = StartServerRequest {
+                                model_path,
+                                mmproj_path: None,
+                                ctx_size: settings.last_ctx_size,
+                                gpu_layers: settings.last_gpu_layers,
+                                threads: None,
+                                flash_attention: None,
+                            };
+                            if let Err(err) = engine::start_server(&app_handle, &state, &hw, req).await {
+                                state
+                                    .push_log(
+                                        &app_handle,
+                                        format!("[Lokal] Não foi possível carregar o último modelo automaticamente: {err}"),
+                                    )
+                                    .await;
+                            }
+                            let _ = app_handle.emit("engine-status-changed", ());
+                        });
+                    }
+                }
+            }
+
+            Ok(())
+        })
+        .on_window_event(|window, event| {
+            if let WindowEvent::CloseRequested { api, .. } = event {
+                let keep = window.label() == "main"
+                    && api_settings::load(window.app_handle())
+                        .map(|s| s.keep_running_in_tray)
+                        .unwrap_or(false);
+                if keep {
+                    api.prevent_close();
+                    let _ = window.hide();
+                }
+            }
+        })
         .invoke_handler(tauri::generate_handler![
             get_system_overview,
             get_engine_status,
@@ -485,6 +627,12 @@ pub fn run() {
             inspect_local_model,
             start_llama_server,
             stop_llama_server,
+            get_api_settings,
+            update_api_port,
+            regenerate_api_key,
+            set_api_allow_lan,
+            set_keep_running_in_tray,
+            set_auto_load_last_model,
             get_models_overview,
             download_model,
             pause_model_download,
