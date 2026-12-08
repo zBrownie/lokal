@@ -744,12 +744,14 @@ export function ChatView({
     writeStoredDraft(activeConvId, input);
   }, [activeConvId, input]);
 
-  // Auto-resize da textarea
+  // Auto-resize da textarea (garante altura mínima sem cortar placeholder)
   useEffect(() => {
     const el = textareaRef.current;
     if (!el) return;
     el.style.height = "auto";
-    el.style.height = `${Math.min(el.scrollHeight, 160)}px`;
+    const nextHeight = Math.max(46, Math.min(el.scrollHeight, 180));
+    el.style.height = `${nextHeight}px`;
+    el.style.overflowY = el.scrollHeight > 180 ? "auto" : "hidden";
   }, [input]);
 
   async function handleSelectConversation(conv: Conversation) {
@@ -2718,132 +2720,166 @@ export function ChatView({
               </div>
             )}
 
+            {/* Dock unificado do Composer (Atelier) */}
             <div
               onDragOver={(e) => e.preventDefault()}
               onDrop={handleDropImage}
-              className="rounded-2xl border border-zinc-800 bg-zinc-900/80 focus-within:border-indigo-500/70 transition p-2 flex items-end gap-1.5"
+              className="rounded-2xl border border-zinc-800 bg-zinc-900/85 shadow-[0_8px_28px_-16px_rgba(0,0,0,0.45)] focus-within:border-indigo-500/70 focus-within:ring-1 focus-within:ring-indigo-500/20 transition overflow-hidden"
             >
-              <button
-                type="button"
-                onClick={handleAttachFiles}
-                disabled={!engine?.serverRunning || streaming || readingAttachment}
-                title="Anexar PDF, texto ou código"
-                className="p-2 rounded-xl text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800 disabled:opacity-40 transition shrink-0 cursor-pointer"
-              >
-                {readingAttachment ? (
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                ) : (
-                  <Paperclip className="w-4 h-4" />
-                )}
-              </button>
-
-              <button
-                type="button"
-                onClick={handleAttachImages}
-                disabled={!engine?.serverRunning || streaming || readingAttachment}
-                title={
-                  engine?.visionSupported
-                    ? "Anexar imagem (ou cole um print com Ctrl+V)"
-                    : "Requer um modelo com selo Visão ativo"
-                }
-                className={`p-2 rounded-xl transition shrink-0 cursor-pointer disabled:opacity-40 ${
-                  engine?.visionSupported
-                    ? "text-fuchsia-300 hover:text-fuchsia-200 hover:bg-fuchsia-500/10"
-                    : "text-zinc-500 hover:text-zinc-300 hover:bg-zinc-800"
-                }`}
-              >
-                <ImagePlus className="w-4 h-4" />
-              </button>
-
-              <textarea
-                ref={textareaRef}
-                rows={1}
-                value={input}
-                onChange={(e) => setInput(e.target.value)}
-                onPaste={handlePaste}
-                onKeyDown={(e) => {
-                  if (e.key === "Tab" && matchingSlashSkills.length > 0) {
-                    e.preventDefault();
-                    setInput(`/${matchingSlashSkills[0].trigger} `);
-                    return;
+              <div className="px-3.5 pt-3 pb-2">
+                <textarea
+                  ref={textareaRef}
+                  rows={1}
+                  value={input}
+                  onChange={(e) => setInput(e.target.value)}
+                  onPaste={handlePaste}
+                  onKeyDown={(e) => {
+                    if (e.key === "Tab" && matchingSlashSkills.length > 0) {
+                      e.preventDefault();
+                      setInput(`/${matchingSlashSkills[0].trigger} `);
+                      return;
+                    }
+                    if (e.key === "Enter" && !e.shiftKey) {
+                      e.preventDefault();
+                      handleSend();
+                    }
+                  }}
+                  disabled={!engine?.serverRunning || streaming}
+                  placeholder={
+                    engine?.serverRunning
+                      ? engine.visionSupported
+                        ? "Digite sua mensagem, anexe um PDF ou cole um print (Ctrl+V)..."
+                        : "Digite sua mensagem ou anexe um PDF/texto... (Enter envia)"
+                      : "Ligue um assistente no menu lateral para começar a conversar..."
                   }
-                  if (e.key === "Enter" && !e.shiftKey) {
-                    e.preventDefault();
-                    handleSend();
-                  }
-                }}
-                disabled={!engine?.serverRunning || streaming}
-                placeholder={
-                  engine?.serverRunning
-                    ? engine.visionSupported
-                      ? "Digite sua mensagem, anexe um PDF ou cole um print (Ctrl+V)..."
-                      : "Digite sua mensagem ou anexe um PDF/texto... (Enter envia)"
-                    : "Ligue um assistente no menu lateral para começar a conversar..."
-                }
-                className="flex-1 bg-transparent px-1.5 py-2 text-sm text-zinc-100 placeholder:text-zinc-500 focus:outline-none resize-none max-h-40 disabled:opacity-50"
-              />
-
-              {streaming ? (
-                <button
-                  type="button"
-                  onClick={handleStopGeneration}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-medium bg-rose-600 hover:bg-rose-500 text-white transition shrink-0 cursor-pointer"
-                >
-                  <Square className="w-3.5 h-3.5" />
-                  Parar
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => void handleSend()}
-                  disabled={
-                    !engine?.serverRunning ||
-                    (!input.trim() &&
-                      attachments.length === 0 &&
-                      imageAttachments.length === 0)
-                  }
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-medium bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 text-white transition shrink-0 cursor-pointer"
-                >
-                  <Send className="w-3.5 h-3.5" />
-                  Enviar
-                </button>
-              )}
-            </div>
-
-            {/* Perfis simples abaixo do campo de prompt */}
-            <div className="flex flex-wrap items-center justify-between gap-2 px-1">
-              <div className="flex items-center gap-1 bg-zinc-900 p-1 rounded-xl border border-zinc-800">
-                {ASSISTANT_PROFILES.map((p) => (
-                  <button
-                    key={p.id}
-                    type="button"
-                    title={p.shortDesc}
-                    onClick={() => handleChangeProfile(p.id)}
-                    className={`px-2.5 py-1 rounded-lg text-[11px] font-medium transition cursor-pointer ${
-                      profileId === p.id
-                        ? "bg-zinc-700 text-white"
-                        : "text-zinc-400 hover:text-zinc-200"
-                    }`}
-                  >
-                    {p.label}
-                  </button>
-                ))}
+                  className="w-full bg-transparent text-sm leading-relaxed text-zinc-100 placeholder:text-zinc-500 focus:outline-none resize-none min-h-[46px] max-h-[180px] disabled:opacity-50"
+                />
               </div>
 
-              {currentTps !== null && (
-                <span className="text-[11px] text-zinc-500">
-                  <strong className="text-zinc-300 font-medium">
-                    {currentTps.toFixed(1)} tok/s
-                  </strong>
-                </span>
-              )}
+              <div className="px-2.5 py-2 border-t border-zinc-800/70 bg-zinc-950/35 flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={handleAttachFiles}
+                    disabled={!engine?.serverRunning || streaming || readingAttachment}
+                    title="Anexar PDF, texto ou código"
+                    className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800/80 disabled:opacity-40 transition cursor-pointer"
+                  >
+                    {readingAttachment ? (
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                    ) : (
+                      <Paperclip className="w-4 h-4" />
+                    )}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={handleAttachImages}
+                    disabled={!engine?.serverRunning || streaming || readingAttachment}
+                    title={
+                      engine?.visionSupported
+                        ? "Anexar imagem (ou cole um print com Ctrl+V)"
+                        : "Requer um modelo com selo Visão ativo"
+                    }
+                    className={`p-1.5 rounded-lg transition cursor-pointer disabled:opacity-40 ${
+                      engine?.visionSupported
+                        ? "text-fuchsia-300 hover:text-fuchsia-200 hover:bg-fuchsia-500/10"
+                        : "text-zinc-500 hover:text-zinc-300 hover:bg-zinc-800/80"
+                    }`}
+                  >
+                    <ImagePlus className="w-4 h-4" />
+                  </button>
+
+                  <span className="h-4 w-px bg-zinc-800 mx-1" aria-hidden="true" />
+
+                  {workspaceDir ? (
+                    <span
+                      title={`Pasta autorizada: ${workspaceDir}`}
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-amber-500/35 bg-amber-500/10 text-amber-200 text-xs font-medium max-w-[190px]"
+                    >
+                      <FolderOpen className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                      <span className="truncate">
+                        {folderBaseName(workspaceDir)}
+                      </span>
+                      <button
+                        type="button"
+                        disabled={streaming}
+                        onClick={handleClearWorkspaceFolder}
+                        title="Desvincular pasta"
+                        className="text-amber-300/80 hover:text-white cursor-pointer disabled:opacity-40"
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={streaming}
+                      onClick={handlePickWorkspaceFolder}
+                      title="Autoriza o assistente a ler e buscar arquivos apenas na pasta que você escolher"
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium text-zinc-300 hover:text-zinc-100 hover:bg-zinc-800/80 transition cursor-pointer disabled:opacity-50"
+                    >
+                      <FolderOpen className="w-3.5 h-3.5 text-zinc-400" />
+                      <span>Vincular pasta</span>
+                    </button>
+                  )}
+
+                  <button
+                    type="button"
+                    disabled={streaming}
+                    onClick={() => setShowChatConfigModal(true)}
+                    title="Configurar Thinking, Ferramentas, Pesquisa Web, Terminal e Skills"
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium text-zinc-300 hover:text-zinc-100 hover:bg-zinc-800/80 transition cursor-pointer disabled:opacity-50"
+                  >
+                    <SlidersHorizontal className="w-3.5 h-3.5 text-indigo-400" />
+                    <span>Configurar chat</span>
+                    <span className="px-1.5 py-0.5 rounded-md bg-indigo-500/15 text-indigo-300 text-[10px] font-semibold tabular-nums">
+                      {enabledFeatureCount}
+                    </span>
+                  </button>
+                </div>
+
+                <div className="flex items-center gap-2.5 ml-auto">
+                  {currentTps !== null && (
+                    <span className="text-[11px] font-mono tabular-nums text-zinc-400">
+                      {currentTps.toFixed(1)} tok/s
+                    </span>
+                  )}
+
+                  {streaming ? (
+                    <button
+                      type="button"
+                      onClick={handleStopGeneration}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-medium bg-rose-600 hover:bg-rose-500 text-white transition shrink-0 cursor-pointer"
+                    >
+                      <Square className="w-3.5 h-3.5" />
+                      Parar
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => void handleSend()}
+                      disabled={
+                        !engine?.serverRunning ||
+                        (!input.trim() &&
+                          attachments.length === 0 &&
+                          imageAttachments.length === 0)
+                      }
+                      className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-medium bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 text-white transition shrink-0 cursor-pointer"
+                    >
+                      <Send className="w-3.5 h-3.5" />
+                      Enviar
+                    </button>
+                  )}
+                </div>
+              </div>
             </div>
 
-            {/* Botão único de Configuração do Chat + Modo de Permissão + Pasta + Memória */}
-            <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-[11px] text-zinc-500">
+            {/* Faixa única de controles do agente e telemetria */}
+            <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-[11px] text-zinc-400">
               <div className="flex flex-wrap items-center gap-2">
                 {/* Seletor de Permissão: Plano / Editar / YOLO */}
-                <div className="flex items-center gap-0.5 bg-zinc-900 p-0.5 rounded-xl border border-zinc-800">
+                <div className="flex items-center gap-0.5 bg-zinc-900/90 p-0.5 rounded-xl border border-zinc-800/90">
                   <button
                     type="button"
                     disabled={streaming}
@@ -2888,71 +2924,44 @@ export function ChatView({
                   </button>
                 </div>
 
-                <button
-                  type="button"
-                  disabled={streaming}
-                  onClick={() => setShowChatConfigModal(true)}
-                  title="Configurar Thinking, Ferramentas, Pesquisa Web, Terminal e Skills"
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-zinc-800 bg-zinc-900 hover:border-indigo-500/50 hover:bg-zinc-800/80 text-xs font-medium text-zinc-200 transition cursor-pointer disabled:opacity-50"
-                >
-                  <SlidersHorizontal className="w-3.5 h-3.5 text-indigo-400" />
-                  <span>Configurar chat</span>
-                  <span className="ml-0.5 px-1.5 py-0.5 rounded-full bg-indigo-500/20 text-indigo-300 text-[10px] font-semibold">
-                    {enabledFeatureCount}
-                  </span>
-                </button>
-
-                {workspaceDir ? (
-                  <span
-                    title={`Pasta autorizada: ${workspaceDir}`}
-                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-amber-500/40 bg-amber-500/10 text-amber-200 text-xs font-medium max-w-[200px]"
-                  >
-                    <FolderOpen className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-                    <span className="truncate">
-                      {folderBaseName(workspaceDir)}
-                    </span>
+                {/* Perfis de resposta */}
+                <div className="flex items-center gap-0.5 bg-zinc-900/90 p-0.5 rounded-xl border border-zinc-800/90">
+                  {ASSISTANT_PROFILES.map((p) => (
                     <button
+                      key={p.id}
                       type="button"
-                      disabled={streaming}
-                      onClick={handleClearWorkspaceFolder}
-                      title="Desvincular pasta"
-                      className="text-amber-300/80 hover:text-white cursor-pointer disabled:opacity-40"
+                      title={p.shortDesc}
+                      onClick={() => handleChangeProfile(p.id)}
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-medium transition cursor-pointer ${
+                        profileId === p.id
+                          ? "bg-zinc-700 text-white"
+                          : "text-zinc-400 hover:text-zinc-200"
+                      }`}
                     >
-                      <X className="w-3.5 h-3.5" />
+                      {p.label}
                     </button>
-                  </span>
-                ) : (
-                  <button
-                    type="button"
-                    disabled={streaming}
-                    onClick={handlePickWorkspaceFolder}
-                    title="Autoriza o assistente a ler e buscar arquivos apenas na pasta que você escolher"
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-zinc-800 bg-zinc-900 hover:border-zinc-700 text-zinc-300 hover:text-zinc-100 text-xs font-medium transition cursor-pointer disabled:opacity-50"
-                  >
-                    <FolderOpen className="w-3.5 h-3.5" />
-                    Vincular pasta
-                  </button>
-                )}
+                  ))}
+                </div>
               </div>
 
-              <div className="flex items-center gap-2.5">
+              <div className="flex items-center gap-2.5 ml-auto">
                 <div
                   title={`Uso da memória enviada ao modelo: ${lastKnownTotalTokens.toLocaleString("pt-BR")} de ${effectiveCtxSize.toLocaleString("pt-BR")} tokens (${contextPercent}%)`}
                   className="flex items-center gap-2"
                 >
                   <span
-                    className={
+                    className={`font-mono tabular-nums text-[11px] ${
                       contextPercent >= 90
                         ? "text-rose-400 font-medium"
                         : contextPercent >= 80
                           ? "text-amber-300 font-medium"
-                          : ""
-                    }
+                          : "text-zinc-400"
+                    }`}
                   >
-                    Memória: {contextPercent}% ({lastKnownTotalTokens} /{" "}
-                    {effectiveCtxSize})
+                    {contextPercent}% · {lastKnownTotalTokens.toLocaleString("pt-BR")}/
+                    {Math.round(effectiveCtxSize / 1024)}K
                   </span>
-                  <div className="w-16 h-1.5 rounded-full bg-zinc-800 overflow-hidden">
+                  <div className="w-14 h-1.5 rounded-full bg-zinc-800 overflow-hidden">
                     <div
                       className={`h-full transition-all ${
                         contextPercent >= 90
@@ -2961,7 +2970,7 @@ export function ChatView({
                             ? "bg-amber-400"
                             : "bg-indigo-500"
                       }`}
-                      style={{ width: `${Math.max(2, contextPercent)}%` }}
+                      style={{ width: `${lastKnownTotalTokens > 0 ? Math.max(4, contextPercent) : 0}%` }}
                     />
                   </div>
                 </div>
@@ -2971,10 +2980,10 @@ export function ChatView({
                   disabled={!hasActiveContext || streaming || compactingContext}
                   onClick={handleClearContext}
                   title="Limpar contexto da IA (zera a memória sem apagar seu histórico visual)"
-                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-zinc-800 bg-zinc-900 hover:border-zinc-700 hover:text-zinc-200 disabled:opacity-35 transition cursor-pointer"
+                  className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800/80 disabled:opacity-35 transition cursor-pointer"
                 >
                   <Eraser className="w-3 h-3" />
-                  <span>Limpar contexto</span>
+                  <span>Limpar</span>
                 </button>
               </div>
             </div>
