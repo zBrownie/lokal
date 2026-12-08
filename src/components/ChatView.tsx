@@ -689,6 +689,8 @@ export function ChatView({
   const abortRef = useRef<AbortController | null>(null);
 
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
+  const messagesContainerRef = useRef<HTMLDivElement | null>(null);
+  const shouldAutoScrollRef = useRef<boolean>(true);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
 
   async function loadConversations(selectId?: string | null) {
@@ -734,8 +736,22 @@ export function ChatView({
     loadConversations();
   }, []);
 
+  function handleMessagesScroll() {
+    const el = messagesContainerRef.current;
+    if (!el) return;
+    const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
+    shouldAutoScrollRef.current = distanceFromBottom <= 80;
+  }
+
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+    if (!shouldAutoScrollRef.current) return;
+    const el = messagesContainerRef.current;
+    if (el && liveDraft) {
+      // Durante streaming, ajuste direto evita brigar com o scroll do usuário
+      el.scrollTop = el.scrollHeight;
+    } else {
+      messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+    }
   }, [messages, liveDraft?.content, liveDraft?.reasoning]);
 
   useEffect(() => {
@@ -1870,6 +1886,8 @@ export function ChatView({
       return;
     }
 
+    shouldAutoScrollRef.current = true;
+
     if (imageAttachments.length > 0 && !engine.visionSupported) {
       onError(
         "O modelo ativo é apenas texto. Ligue um modelo com selo Visão na aba Modelos para enviar imagens."
@@ -2212,7 +2230,11 @@ export function ChatView({
         )}
 
         {/* Lista de Mensagens */}
-        <div className="flex-1 min-h-0 overflow-y-auto px-4 sm:px-8 py-6">
+        <div
+          ref={messagesContainerRef}
+          onScroll={handleMessagesScroll}
+          className="flex-1 min-h-0 overflow-y-auto px-4 sm:px-8 py-6"
+        >
           <div className="max-w-3xl mx-auto space-y-5">
             {messages.length === 0 && !liveDraft ? (
               <div className="py-12 text-center space-y-6">

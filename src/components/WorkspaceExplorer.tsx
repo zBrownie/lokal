@@ -1,18 +1,35 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import {
+  BookOpen,
   Check,
   ChevronDown,
   ChevronRight,
   Copy,
+  Database,
+  FileArchive,
+  FileAudio,
   FileCode2,
+  FileCog,
+  FileImage,
   FileJson,
   FilePlus,
+  FileSpreadsheet,
+  FileTerminal,
   FileText,
+  FileVideo,
   Folder,
+  FolderCode,
+  FolderCog,
+  FolderGit2,
   FolderOpen,
+  GitBranch,
+  Globe,
+  KeyRound,
   Loader2,
+  Lock,
   Maximize2,
   Minimize2,
+  Palette,
   RefreshCw,
   Save,
   X,
@@ -63,15 +80,167 @@ function parentDirsOf(relPath: string): string[] {
   return parents;
 }
 
-function FileTypeIcon({ name }: { name: string }) {
+function spliceDirChildren(
+  nodes: WorkspaceNode[],
+  targetRelPath: string,
+  children: WorkspaceNode[]
+): WorkspaceNode[] {
+  return nodes.map((n) => {
+    if (!n.isDir) return n;
+    if (n.relativePath === targetRelPath) {
+      return { ...n, childrenLoaded: true, children };
+    }
+    if (n.children.length > 0 && targetRelPath.startsWith(`${n.relativePath}/`)) {
+      return {
+        ...n,
+        children: spliceDirChildren(n.children, targetRelPath, children),
+      };
+    }
+    return n;
+  });
+}
+
+function mergeLoadedDirs(
+  nodes: WorkspaceNode[],
+  loadedMap: Map<string, WorkspaceNode[]>
+): WorkspaceNode[] {
+  return nodes.map((n) => {
+    if (!n.isDir) return n;
+    const cached = loadedMap.get(n.relativePath);
+    if (!n.childrenLoaded && cached) {
+      return {
+        ...n,
+        childrenLoaded: true,
+        children: mergeLoadedDirs(cached, loadedMap),
+      };
+    }
+    if (n.children.length > 0) {
+      return {
+        ...n,
+        children: mergeLoadedDirs(n.children, loadedMap),
+      };
+    }
+    return n;
+  });
+}
+
+function FolderTypeIcon({ name, isOpen }: { name: string; isOpen: boolean }) {
   const lower = name.toLowerCase();
-  if (lower.endsWith(".json")) {
-    return <FileJson className="w-3.5 h-3.5 text-amber-400 shrink-0" />;
+  if (lower === ".git") {
+    return <FolderGit2 className="w-3.5 h-3.5 text-orange-400 shrink-0" />;
   }
   if (
-    /\.(ts|tsx|js|jsx|rs|py|go|java|c|cpp|h|cs|php|rb|html|css|scss|sql|sh|ps1|yaml|yml|toml)$/.test(
-      lower
-    )
+    lower === ".github" ||
+    lower === ".vscode" ||
+    lower === ".next" ||
+    lower === ".nuxt" ||
+    lower === ".turbo" ||
+    lower === "config"
+  ) {
+    return <FolderCog className="w-3.5 h-3.5 text-indigo-400 shrink-0" />;
+  }
+  if (
+    lower === "src" ||
+    lower === "src-tauri" ||
+    lower === "components" ||
+    lower === "lib" ||
+    lower === "app"
+  ) {
+    return (
+      <FolderCode
+        className={`w-3.5 h-3.5 shrink-0 ${isOpen ? "text-sky-400" : "text-sky-400/80"}`}
+      />
+    );
+  }
+  return isOpen ? (
+    <FolderOpen className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+  ) : (
+    <Folder className="w-3.5 h-3.5 text-amber-400/80 shrink-0" />
+  );
+}
+
+function FileTypeIcon({ name }: { name: string }) {
+  const lower = name.toLowerCase();
+
+  if (
+    lower === "package-lock.json" ||
+    lower === "pnpm-lock.yaml" ||
+    lower === "yarn.lock" ||
+    lower === "cargo.lock" ||
+    lower.endsWith(".lock")
+  ) {
+    return <Lock className="w-3.5 h-3.5 text-zinc-400 shrink-0" />;
+  }
+  if (lower === ".env" || lower.startsWith(".env.")) {
+    return <KeyRound className="w-3.5 h-3.5 text-yellow-400 shrink-0" />;
+  }
+  if (
+    lower === ".gitignore" ||
+    lower === ".gitattributes" ||
+    lower === ".gitmodules"
+  ) {
+    return <GitBranch className="w-3.5 h-3.5 text-orange-400 shrink-0" />;
+  }
+  if (
+    lower === "package.json" ||
+    lower === "tsconfig.json" ||
+    lower === "cargo.toml" ||
+    lower === "pyproject.toml" ||
+    /\.config\.(ts|js|mjs|cjs)$/.test(lower) ||
+    /^\.[a-z0-9_-]+rc(\.json|\.js|\.cjs|\.yml)?$/.test(lower)
+  ) {
+    return <FileCog className="w-3.5 h-3.5 text-amber-400 shrink-0" />;
+  }
+  if (/\.(json|jsonc|json5)$/.test(lower)) {
+    return <FileJson className="w-3.5 h-3.5 text-amber-400 shrink-0" />;
+  }
+  if (/\.(md|mdx)$/.test(lower)) {
+    return <BookOpen className="w-3.5 h-3.5 text-sky-300 shrink-0" />;
+  }
+  if (/\.(ts|tsx)$/.test(lower)) {
+    return <FileCode2 className="w-3.5 h-3.5 text-sky-400 shrink-0" />;
+  }
+  if (/\.(js|jsx|mjs|cjs)$/.test(lower)) {
+    return <FileCode2 className="w-3.5 h-3.5 text-yellow-300 shrink-0" />;
+  }
+  if (lower.endsWith(".rs")) {
+    return <FileCode2 className="w-3.5 h-3.5 text-orange-400 shrink-0" />;
+  }
+  if (/\.(py|pyw)$/.test(lower)) {
+    return <FileCode2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />;
+  }
+  if (/\.(css|scss|sass|less)$/.test(lower)) {
+    return <Palette className="w-3.5 h-3.5 text-pink-400 shrink-0" />;
+  }
+  if (/\.(html|htm)$/.test(lower)) {
+    return <Globe className="w-3.5 h-3.5 text-orange-400 shrink-0" />;
+  }
+  if (/\.(sh|bash|zsh|ps1|bat|cmd)$/.test(lower)) {
+    return <FileTerminal className="w-3.5 h-3.5 text-emerald-400 shrink-0" />;
+  }
+  if (/\.(sql|db|sqlite|sqlite3)$/.test(lower)) {
+    return <Database className="w-3.5 h-3.5 text-cyan-400 shrink-0" />;
+  }
+  if (/\.(csv|tsv|xlsx|xls)$/.test(lower)) {
+    return <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-400 shrink-0" />;
+  }
+  if (/\.(png|jpg|jpeg|gif|webp|svg|ico|bmp|avif)$/.test(lower)) {
+    return <FileImage className="w-3.5 h-3.5 text-purple-400 shrink-0" />;
+  }
+  if (/\.(mp3|wav|ogg|flac|m4a)$/.test(lower)) {
+    return <FileAudio className="w-3.5 h-3.5 text-violet-400 shrink-0" />;
+  }
+  if (/\.(mp4|webm|mov|avi|mkv)$/.test(lower)) {
+    return <FileVideo className="w-3.5 h-3.5 text-rose-400 shrink-0" />;
+  }
+  if (/\.(zip|tar|gz|tgz|7z|rar)$/.test(lower)) {
+    return <FileArchive className="w-3.5 h-3.5 text-amber-300 shrink-0" />;
+  }
+  if (/\.(yaml|yml|toml|ini|conf)$/.test(lower)) {
+    return <FileCog className="w-3.5 h-3.5 text-indigo-300 shrink-0" />;
+  }
+  if (
+    /\.(go|java|c|cpp|h|hpp|cs|php|rb|vue|svelte|astro|xml)$/.test(lower)
   ) {
     return <FileCode2 className="w-3.5 h-3.5 text-sky-400 shrink-0" />;
   }
@@ -94,6 +263,8 @@ export function WorkspaceExplorer({
 
   const prevFilesRef = useRef<Map<string, number> | null>(null);
   const openTabsRef = useRef<OpenEditorTab[]>([]);
+  const loadedLazyDirsRef = useRef<Map<string, WorkspaceNode[]>>(new Map());
+  const [loadingDirs, setLoadingDirs] = useState<Set<string>>(new Set());
 
   const [openTabs, setOpenTabs] = useState<OpenEditorTab[]>([]);
   const [activeTabPath, setActiveTabPath] = useState<string | null>(null);
@@ -129,6 +300,8 @@ export function WorkspaceExplorer({
   // Reseta estado quando o usuário troca a pasta vinculada
   useEffect(() => {
     prevFilesRef.current = null;
+    loadedLazyDirsRef.current.clear();
+    setLoadingDirs(new Set());
     setTree([]);
     setOpenTabs([]);
     setActiveTabPath(null);
@@ -140,7 +313,8 @@ export function WorkspaceExplorer({
   async function refreshTree(silent = false) {
     if (!silent) setLoadingTree(true);
     try {
-      const nextTree = await tauriApi.listWorkspaceTree(workspaceDir);
+      const rawTree = await tauriApi.listWorkspaceTree(workspaceDir);
+      const nextTree = mergeLoadedDirs(rawTree, loadedLazyDirsRef.current);
       const nextMap = flattenFiles(nextTree);
       const prevMap = prevFilesRef.current;
 
@@ -203,7 +377,7 @@ export function WorkspaceExplorer({
       } else {
         // Primeira carga: expande automaticamente pastas de 1º nível se forem poucas
         const initialOpen = new Set<string>();
-        const topDirs = nextTree.filter((n) => n.isDir);
+        const topDirs = nextTree.filter((n) => n.isDir && n.childrenLoaded);
         if (topDirs.length <= 3) {
           for (const d of topDirs) initialOpen.add(d.relativePath);
         }
@@ -439,7 +613,25 @@ export function WorkspaceExplorer({
     }
   }
 
-  function toggleDir(relPath: string) {
+  async function toggleDir(node: WorkspaceNode) {
+    const relPath = node.relativePath;
+    const isCurrentlyOpen = expandedDirs.has(relPath);
+    if (!isCurrentlyOpen && !node.childrenLoaded) {
+      setLoadingDirs((prev) => new Set(prev).add(relPath));
+      try {
+        const children = await tauriApi.listWorkspaceDir(workspaceDir, relPath);
+        loadedLazyDirsRef.current.set(relPath, children);
+        setTree((prev) => spliceDirChildren(prev, relPath, children));
+      } catch (err) {
+        onError(String(err));
+      } finally {
+        setLoadingDirs((prev) => {
+          const next = new Set(prev);
+          next.delete(relPath);
+          return next;
+        });
+      }
+    }
     setExpandedDirs((prev) => {
       const next = new Set(prev);
       if (next.has(relPath)) next.delete(relPath);
@@ -450,26 +642,28 @@ export function WorkspaceExplorer({
 
   function renderNodes(nodes: WorkspaceNode[], depth = 0) {
     return nodes.map((node) => {
+      const isHidden = node.name.startsWith(".");
       if (node.isDir) {
         const isOpen = expandedDirs.has(node.relativePath);
+        const isDirLoading = loadingDirs.has(node.relativePath);
         return (
           <div key={node.relativePath}>
             <button
               type="button"
-              onClick={() => toggleDir(node.relativePath)}
+              onClick={() => void toggleDir(node)}
               style={{ paddingLeft: `${8 + depth * 12}px` }}
-              className="w-full pr-2 py-1 flex items-center gap-1.5 text-xs text-zinc-300 hover:bg-zinc-900 rounded-md transition cursor-pointer"
+              className={`w-full pr-2 py-1 flex items-center gap-1.5 text-xs hover:bg-zinc-900 rounded-md transition cursor-pointer ${
+                isHidden ? "text-zinc-400" : "text-zinc-300"
+              }`}
             >
-              {isOpen ? (
+              {isDirLoading ? (
+                <Loader2 className="w-3.5 h-3.5 text-zinc-400 animate-spin shrink-0" />
+              ) : isOpen ? (
                 <ChevronDown className="w-3.5 h-3.5 text-zinc-500 shrink-0" />
               ) : (
                 <ChevronRight className="w-3.5 h-3.5 text-zinc-500 shrink-0" />
               )}
-              {isOpen ? (
-                <FolderOpen className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-              ) : (
-                <Folder className="w-3.5 h-3.5 text-amber-400/80 shrink-0" />
-              )}
+              <FolderTypeIcon name={node.name} isOpen={isOpen} />
               <span className="truncate font-medium">{node.name}</span>
             </button>
             {isOpen && node.children.length > 0 && (
@@ -494,7 +688,9 @@ export function WorkspaceExplorer({
               ? "bg-indigo-600/25 text-indigo-200"
               : mark
                 ? "bg-emerald-500/10 text-emerald-200 hover:bg-emerald-500/15"
-                : "text-zinc-300 hover:bg-zinc-900"
+                : isHidden
+                  ? "text-zinc-400 hover:bg-zinc-900"
+                  : "text-zinc-300 hover:bg-zinc-900"
           }`}
         >
           <span className="flex items-center gap-1.5 min-w-0">

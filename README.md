@@ -5,69 +5,69 @@
 <h1 align="center">Lokal</h1>
 
 <p align="center">
-  <strong>Sua IA privada rodando 100% no seu computador com <code>llama.cpp</code></strong>
+  <strong>Your private AI running 100% locally on your computer with <code>llama.cpp</code></strong>
 </p>
 
 <p align="center">
-  Aplicativo desktop para Windows construído com <strong>Tauri v2 + React + TypeScript + Rust</strong> para baixar, gerenciar e conversar com modelos GGUF locais — sem precisar de linha de comando.
+  Windows desktop application built with <strong>Tauri v2 + React + TypeScript + Rust</strong> to download, manage, and chat with local GGUF models — no command line required.
 </p>
 
 ---
 
-## Principais Recursos
+## Key Features
 
-- **Motor `llama.cpp` automático:** detecta CPU, RAM e VRAM real da GPU via Windows DXGI, escolhe o melhor backend (**Vulkan**, **CUDA** ou **CPU**), baixa o motor em 1 clique e aplica recuperação automática de memória (OOM).
-- **Catálogo de Modelos & Visão Multimodal:** modelos GGUF curados (incluindo modelos de visão com download automático do `.mmproj.gguf`), busca no Hugging Face, importação de `.gguf` local e downloads retomáveis com pausa/retomada.
-- **Chat local completo:**
-  - Histórico persistente em SQLite local;
-  - Streaming com Markdown, blocos de código copiáveis e raciocínio recolhível (`Thinking`);
-  - Janela de contexto ajustável (`4K` até `64K`, com quantização automática de KV cache `q8_0` a partir de `16K`);
-  - Anexos locais: PDFs, código/texto e imagens (botão, `Ctrl+V` ou arrastar e soltar);
-  - Cache automático de rascunho e preferências entre abas.
-- **API Local compatível com OpenAI:** use o modelo carregado em outras ferramentas (Continue/Cline no VS Code, Open WebUI, scripts Python/JS, n8n) com porta fixa configurável (padrão `http://127.0.0.1:8080/v1`) e API key persistente, sem precisar usar o chat. Opcionalmente acessível por outros dispositivos da rede local e com modo "só servidor" rodando na bandeja do sistema.
-- **3 Modos de Permissão:**
-  - **Plano:** somente leitura e planejamento (permite instalar skills com confirmação);
-  - **Editar:** cria e edita arquivos na pasta vinculada pelo usuário;
-  - **YOLO:** execução autônoma com acesso ao terminal.
-- **Explorador de Arquivos & Editor de Código:** árvore da pasta vinculada atualizada em tempo real, editor multi-abas com `Ctrl+S` e painéis redimensionáveis.
-- **Terminal Integrado (`Ctrl+J`):** console PowerShell embutido dentro da aplicação.
-- **Skills & Plugins:** suporte a arquivos `SKILL.md` (com busca e instalação nativa do catálogo `skills.sh`), plugins **HTTP**, **MCP HTTP** e **Scripts locais**.
+- **Automatic `llama.cpp` Engine:** detects CPU, RAM, and real GPU VRAM via Windows DXGI, selects the best backend (**Vulkan**, **CUDA**, or **CPU**), downloads the engine in one click, and applies automatic out-of-memory (OOM) recovery.
+- **Model Catalog & Multimodal Vision:** curated GGUF models (including vision models with automatic `.mmproj.gguf` download), Hugging Face search, local `.gguf` import, and resumable downloads with pause/resume.
+- **Full-Featured Local Chat:**
+  - Persistent history in local SQLite;
+  - Streaming with Markdown, copyable code blocks, and collapsible reasoning (`Thinking`);
+  - Adjustable context window (`4K` to `64K`, with automatic `q8_0` KV cache quantization from `16K` upward);
+  - Local attachments: PDFs, code/text files, and images (button, `Ctrl+V`, or drag & drop);
+  - Automatic draft caching and preferences persisted across tabs.
+- **OpenAI-Compatible Local API:** use the loaded model in external tools (Continue/Cline in VS Code, Open WebUI, Python/JS scripts, n8n) with a configurable fixed port (default `http://127.0.0.1:8080/v1`) and persistent API key without needing to use the chat UI. Optionally accessible from other devices on the local network, with a server-only mode running in the system tray.
+- **3 Permission Modes:**
+  - **Plan:** read-only analysis and planning (allows installing skills with confirmation);
+  - **Edit:** creates and edits files inside the user-linked folder;
+  - **YOLO:** autonomous execution with integrated terminal access.
+- **File Explorer & Code Editor:** real-time workspace tree (including hidden files and `lucide-react` file/folder icons), multi-tab editor with `Ctrl+S`, and resizable panels.
+- **Integrated Terminal (`Ctrl+J`):** embedded PowerShell console inside the app.
+- **Skills & Plugins:** support for `SKILL.md` files (with native search and install from `skills.sh`), **HTTP**, **MCP HTTP**, and **Local Script** plugins.
 
 ---
 
-## Requisitos para Desenvolvimento (Windows)
+## Development Requirements (Windows)
 
-- **Windows 10 ou 11** (64-bit)
-- **Node.js** 20+ e `npm`
+- **Windows 10 or 11** (64-bit)
+- **Node.js** 20+ and `npm`
 - **Rust** (via [rustup](https://rustup.rs/))
-- **Visual Studio Build Tools** (carga de trabalho *Desktop development with C++* + Windows SDK)
-- **WebView2 Runtime** (já incluso no Windows 11)
+- **Visual Studio Build Tools** (*Desktop development with C++* workload + Windows SDK)
+- **WebView2 Runtime** (pre-installed on Windows 11)
 
 ---
 
-## Como Rodar em Desenvolvimento
+## Running in Development
 
 ```bash
-# 1. Instalar dependências do frontend
+# 1. Install frontend dependencies
 npm install
 
-# 2. Iniciar o aplicativo em modo de desenvolvimento
+# 2. Start the app in development mode
 npm run tauri dev
 ```
 
-## Como Gerar o Instalador Windows (`.exe` NSIS)
+## Building the Windows Installer (`.exe` NSIS)
 
 ```bash
 npm run tauri build
 ```
 
-O instalador será gerado em `src-tauri/target/release/bundle/nsis/`.
+The installer will be generated in `src-tauri/target/release/bundle/nsis/`.
 
 ---
 
-## Versionamento e Releases Automáticas (`.exe` no GitHub)
+## Versioning & Automated Releases (`.exe` on GitHub)
 
-O projeto segue [Versionamento Semântico (SemVer)](https://semver.org/lang/pt-BR/) com sincronização automática entre `package.json`, `package-lock.json`, `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml` e `CHANGELOG.md`:
+This project follows [Semantic Versioning (SemVer)](https://semver.org/) with automatic synchronization across `package.json`, `package-lock.json`, `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml`, and `CHANGELOG.md`:
 
 ```bash
 npm run version:patch              # 0.1.0 -> 0.1.1
@@ -76,28 +76,28 @@ npm run version:major              # 0.1.0 -> 1.0.0
 npm run version:set -- 0.2.0-beta.1
 ```
 
-### Como publicar uma nova versão com instalador `.exe`
-1. Crie uma branch e faça suas alterações.
-2. Atualize a versão com `npm run version:patch` (ou `minor`/`major`) e descreva as mudanças em [CHANGELOG.md](CHANGELOG.md).
-3. Abra um **Pull Request** para a branch `main` (o CI valida o build automaticamente).
-4. Ao fazer **merge do PR na `main`**, o workflow [`.github/workflows/release.yml`](.github/workflows/release.yml) compila automaticamente o instalador Windows (`Lokal_<versão>_x64-setup.exe`), gera o `SHA256SUMS.txt` e publica a nova **Release no GitHub** com o changelog da versão pronto para download.
+### Publishing a new release with `.exe` installer
+1. Create a branch and make your changes.
+2. Bump the version with `npm run version:patch` (or `minor`/`major`) and document the changes in [CHANGELOG.md](CHANGELOG.md).
+3. Open a **Pull Request** targeting `main` (CI validates the build automatically).
+4. When the **PR is merged into `main`**, [`.github/workflows/release.yml`](.github/workflows/release.yml) automatically builds the Windows installer (`Lokal_<version>_x64-setup.exe`), generates `SHA256SUMS.txt`, and publishes a new **GitHub Release** with the version changelog ready for download.
 
-Consulte [CHANGELOG.md](CHANGELOG.md) para o histórico de versões.
-
----
-
-## Arquitetura Resumida
-
-- `src/` — Interface React + TypeScript + Tailwind CSS v4 (Chat, Modelos & Motor, Skills & Plugins, Explorer/Editor, Terminal Integrado).
-- `src-tauri/src/` — Backend Rust (detecção de hardware DXGI, gerenciador do `llama-server`, downloads retomáveis, SQLite, ferramentas sandboxed, skills/plugins e terminal PowerShell).
-- `scripts/bump-version.mjs` — Script de versionamento sincronizado.
+See [CHANGELOG.md](CHANGELOG.md) for the full version history.
 
 ---
 
-## Segurança e Privacidade
+## Architecture Overview
 
-Consulte [SECURITY.md](SECURITY.md) para detalhes sobre privacidade local, proteções aplicadas e como reportar vulnerabilidades.
+- `src/` — React + TypeScript + Tailwind CSS v4 frontend (Chat, Models & Engine, Skills & Plugins, Explorer/Editor, Integrated Terminal).
+- `src-tauri/src/` — Rust backend (DXGI hardware detection, `llama-server` manager, resumable downloads, SQLite storage, sandboxed tools, skills/plugins, and PowerShell terminal).
+- `scripts/bump-version.mjs` — Synchronized versioning script.
 
-## Licença
+---
 
-Distribuído sob a licença **MIT**. Veja [LICENSE](LICENSE) para mais informações.
+## Security & Privacy
+
+See [SECURITY.md](SECURITY.md) for details on local privacy, built-in safeguards, and how to report vulnerabilities.
+
+## License
+
+Distributed under the **MIT** License. See [LICENSE](LICENSE) for more information.
