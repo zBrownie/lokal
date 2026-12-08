@@ -15,6 +15,12 @@ Este projeto segue o padrão [Versionamento Semântico (SemVer)](https://semver.
 - **Ícone na bandeja do sistema** com as ações Abrir Lokal, Parar modelo carregado e Sair.
 - **Instância única:** abrir o atalho do Lokal quando ele já estiver rodando (inclusive na bandeja) traz a janela existente para frente em vez de abrir outra cópia.
 
+
+## [0.3.0] - 2026-12-08
+
+### Alterado
+- Atualização de versão para v0.3.0.
+
 ## [0.2.0] - 2026-12-08
 
 ### Adicionado
