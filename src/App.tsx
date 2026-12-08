@@ -13,11 +13,13 @@ import {
   HardDrive,
   Loader2,
   MessageSquare,
+  Moon,
   Play,
   Plug,
   RefreshCw,
   Sparkles,
   Square,
+  Sun,
   Terminal,
   Zap,
 } from "lucide-react";
@@ -35,15 +37,29 @@ import { ModelsView } from "./components/ModelsView";
 import { ChatView } from "./components/ChatView";
 import { ExtensionsView } from "./components/ExtensionsView";
 import { IntegratedTerminal } from "./components/IntegratedTerminal";
+import { WindowControls } from "./components/WindowControls";
 
 type ActiveTab = "chat" | "models" | "extensions";
+type ThemeMode = "dark" | "light";
 
+const THEME_STORAGE_KEY = "lokal.theme";
 const CONTEXT_STEPS = [4096, 8192, 16384, 32768, 65536];
+
+function readInitialTheme(): ThemeMode {
+  try {
+    const saved = localStorage.getItem(THEME_STORAGE_KEY);
+    if (saved === "light" || saved === "dark") return saved;
+  } catch {
+    // ignore storage errors
+  }
+  return "dark";
+}
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<ActiveTab>("models");
   const [tabInitialized, setTabInitialized] = useState(false);
   const [navCollapsed, setNavCollapsed] = useState(false);
+  const [theme, setTheme] = useState<ThemeMode>(readInitialTheme);
   const [terminalOpen, setTerminalOpen] = useState(false);
   const [showSystemDetails, setShowSystemDetails] = useState(false);
   const [selectedSidebarModelPath, setSelectedSidebarModelPath] =
@@ -76,6 +92,16 @@ export default function App() {
 
   const [logs, setLogs] = useState<string[]>([]);
   const [showLogs, setShowLogs] = useState(false);
+
+  // Sincroniza tema Atelier (Claro / Escuro) no DOM e no localStorage
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    try {
+      localStorage.setItem(THEME_STORAGE_KEY, theme);
+    } catch {
+      // ignore
+    }
+  }, [theme]);
 
   async function refreshModels() {
     try {
@@ -321,19 +347,23 @@ export default function App() {
   ];
 
   return (
-    <div className="h-screen overflow-hidden bg-zinc-950 text-zinc-100 flex">
+    <div className="h-screen overflow-hidden bg-zinc-950 text-zinc-100 flex relative">
+      {/* Controles nativos inline da janela (Minimizar, Maximizar, Fechar) */}
+      <WindowControls />
+
       {/* Menu Lateral Principal */}
       <aside
-        className={`shrink-0 border-r border-zinc-800/80 bg-zinc-950 flex flex-col justify-between transition-all duration-200 ${
+        className={`shrink-0 border-r border-zinc-800/80 atelier-rail flex flex-col justify-between transition-all duration-200 ${
           navCollapsed ? "w-[68px]" : "w-60"
         }`}
       >
-        {/* Topo: Marca + Recolher */}
+        {/* Topo: Marca + Recolher (arrastável para mover a janela) */}
         <div className="p-3 space-y-4">
           <div
+            data-tauri-drag-region
             className={`flex items-center ${
               navCollapsed ? "justify-center" : "justify-between"
-            } gap-2 px-1 pt-1`}
+            } gap-2 px-1 pt-0.5 select-none`}
           >
             <div className="flex items-center gap-2.5 min-w-0">
               <img
@@ -432,6 +462,37 @@ export default function App() {
                 <kbd className="text-[10px] px-1.5 py-0.5 rounded bg-zinc-900 border border-zinc-800 text-zinc-500 font-mono">
                   Ctrl+J
                 </kbd>
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setTheme((t) => (t === "dark" ? "light" : "dark"))}
+              title={
+                theme === "dark"
+                  ? "Mudar para Atelier Claro"
+                  : "Mudar para Atelier Escuro"
+              }
+              className={`w-full flex items-center ${
+                navCollapsed ? "justify-center px-2" : "justify-between px-3"
+              } py-2.5 rounded-xl text-xs font-medium text-zinc-400 hover:text-zinc-100 hover:bg-zinc-900 transition cursor-pointer gap-2.5`}
+            >
+              <span className="flex items-center gap-2.5 min-w-0">
+                {theme === "dark" ? (
+                  <Sun className="w-4 h-4 shrink-0" />
+                ) : (
+                  <Moon className="w-4 h-4 shrink-0" />
+                )}
+                {!navCollapsed && (
+                  <span className="truncate">
+                    {theme === "dark" ? "Tema claro" : "Tema escuro"}
+                  </span>
+                )}
+              </span>
+              {!navCollapsed && (
+                <span className="text-[10px] px-1.5 py-0.5 rounded bg-zinc-900 border border-zinc-800 text-zinc-500">
+                  Atelier
+                </span>
               )}
             </button>
           </nav>
@@ -676,7 +737,23 @@ export default function App() {
         </div>
 
         {activeTab !== "chat" && (
-        <div className="flex-1 min-h-0 overflow-y-auto">
+        <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
+          {/* Cabeçalho superior alinhado à linha dos controles de janela */}
+          <div
+            data-tauri-drag-region
+            className="h-12 shrink-0 border-b border-zinc-800/80 px-6 pr-[144px] flex items-center justify-between bg-zinc-950 select-none"
+          >
+            <span
+              data-tauri-drag-region
+              className="text-xs font-semibold text-zinc-200"
+            >
+              {activeTab === "models"
+                ? "Modelos e motor"
+                : "Skills e plugins"}
+            </span>
+          </div>
+
+          <div className="flex-1 min-h-0 overflow-y-auto">
           <main className="max-w-5xl w-full mx-auto px-6 py-7 space-y-6">
           {activeTab === "models" ? (
             <div className="space-y-6">
@@ -917,6 +994,7 @@ export default function App() {
             />
           )}
           </main>
+          </div>
         </div>
       )}
 

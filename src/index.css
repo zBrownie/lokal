@@ -1,5 +1,101 @@
 @import "tailwindcss";
 
+/* ============================================================================
+   Lokal — Atelier Design System (Claro & Escuro)
+   Plus Jakarta Sans + JetBrains Mono | Prussian Slate, Alabaster & Cobalt
+   ============================================================================ */
+
+:root,
+[data-theme="dark"] {
+  color-scheme: dark;
+
+  /* Atelier Semantic Surfaces */
+  --atelier-rail: #0e131b;
+  --atelier-canvas: #121821;
+  --atelier-surface: #171f2b;
+  --atelier-elevated: #202a3a;
+  --atelier-code: #0c1118;
+  --atelier-border: #212c3b;
+  --atelier-border-strong: #324157;
+
+  /* Tailwind v4 Palette Remapping — Atelier Escuro (Prussian Slate + Cobalt + Pine) */
+  --color-zinc-950: #121821;
+  --color-zinc-900: #171f2b;
+  --color-zinc-800: #212c3b;
+  --color-zinc-700: #324157;
+  --color-zinc-600: #4c5c73;
+  --color-zinc-500: #6c7a8f;
+  --color-zinc-400: #9daab9;
+  --color-zinc-300: #c5d0de;
+  --color-zinc-200: #dce4ef;
+  --color-zinc-100: #edf1f7;
+
+  --color-indigo-600: #2e6fe8;
+  --color-indigo-500: #3d7ef2;
+  --color-indigo-400: #66a0ff;
+  --color-indigo-300: #85b6ff;
+  --color-indigo-200: #b8d5ff;
+
+  --color-emerald-600: #1e8a60;
+  --color-emerald-500: #2aa373;
+  --color-emerald-400: #38b27e;
+  --color-emerald-300: #68cfa2;
+  --color-emerald-200: #9de2c4;
+}
+
+[data-theme="light"] {
+  color-scheme: light;
+
+  /* Atelier Semantic Surfaces */
+  --atelier-rail: #eef1f6;
+  --atelier-canvas: #ffffff;
+  --atelier-surface: #f7f8fb;
+  --atelier-elevated: #ffffff;
+  --atelier-code: #f2f4f8;
+  --atelier-border: #e2e7ef;
+  --atelier-border-strong: #cbd4e1;
+
+  /* Tailwind v4 Palette Remapping — Atelier Claro (Alabaster + Paper + Cobalt + Pine) */
+  --color-zinc-950: #ffffff;
+  --color-zinc-900: #f4f6fa;
+  --color-zinc-800: #dfe5ee;
+  --color-zinc-700: #c6d0de;
+  --color-zinc-600: #8a97aa;
+  --color-zinc-500: #6e7c90;
+  --color-zinc-400: #505d71;
+  --color-zinc-300: #344052;
+  --color-zinc-200: #1f2937;
+  --color-zinc-100: #141b24;
+
+  --color-indigo-600: #1d5fd6;
+  --color-indigo-500: #174fb6;
+  --color-indigo-400: #1d5fd6;
+  --color-indigo-300: #184db3;
+  --color-indigo-200: #16449c;
+
+  --color-emerald-600: #197a56;
+  --color-emerald-500: #156a4a;
+  --color-emerald-400: #197a56;
+  --color-emerald-300: #146345;
+  --color-emerald-200: #11533a;
+
+  --color-amber-400: #b4690e;
+  --color-amber-300: #9a5708;
+  --color-amber-200: #824906;
+
+  --color-sky-400: #0c74b8;
+  --color-sky-300: #0a5f99;
+  --color-sky-200: #084d7d;
+
+  --color-rose-400: #c63743;
+  --color-rose-300: #aa2934;
+  --color-rose-200: #8d202a;
+
+  --color-fuchsia-400: #a22fb8;
+  --color-fuchsia-300: #862399;
+  --color-fuchsia-200: #6f1c7f;
+}
+
 @layer base {
   html,
   body,
@@ -9,13 +105,90 @@
   }
 
   body {
-    font-family: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+    font-family: "Plus Jakarta Sans", "Segoe UI", system-ui, -apple-system, sans-serif;
+    background-color: var(--atelier-canvas);
+    color: var(--color-zinc-100);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  code,
+  pre,
+  kbd,
+  .font-mono {
+    font-family: "JetBrains Mono", "Cascadia Code", Consolas, monospace;
   }
 }
 
+/* Atelier Rail & Code Surfaces */
+.atelier-rail {
+  background-color: var(--atelier-rail);
+}
+
+.atelier-code-surface {
+  background-color: var(--atelier-code);
+}
+
+/* Keep light-mode headings crisp ink while preserving white text on solid accent buttons */
+[data-theme="light"] .text-white:not(.bg-indigo-600):not(.bg-emerald-600):not(.bg-rose-600):not(.bg-amber-600):not(.bg-sky-600):not(.atelier-keep-white) {
+  color: #141b24;
+}
+
+[data-theme="light"] .bg-indigo-600 .text-white,
+[data-theme="light"] .bg-emerald-600 .text-white,
+[data-theme="light"] .bg-rose-600 .text-white,
+[data-theme="light"] .bg-amber-600 .text-white,
+[data-theme="light"] .bg-sky-600 .text-white {
+  color: #ffffff;
+}
+
+[data-theme="light"] .hover\:text-white:hover:not(.bg-indigo-600):not(.bg-emerald-600):not(.bg-rose-600):not(.hover\:bg-\[\#c42b1c\]) {
+  color: #141b24;
+}
+
+/* Keep native select dropdowns readable in both modes */
+[data-theme="light"] select option {
+  background-color: #ffffff;
+  color: #141b24;
+}
+
+[data-theme="dark"] select option {
+  background-color: #171f2b;
+  color: #edf1f7;
+}
+
+/* Integrated PowerShell Terminal always keeps crisp dark console contrast */
+.atelier-terminal {
+  --color-zinc-950: #0a0f15;
+  --color-zinc-900: #111822;
+  --color-zinc-800: #1f2a38;
+  --color-zinc-700: #2f3e52;
+  --color-zinc-600: #6b7b90;
+  --color-zinc-500: #7f8fa4;
+  --color-zinc-400: #9baabf;
+  --color-zinc-300: #c6d2e0;
+  --color-zinc-200: #dbe4ef;
+  --color-zinc-100: #edf2f8;
+  --color-indigo-300: #85b6ff;
+  --color-emerald-400: #38b27e;
+  --color-rose-400: #f07178;
+  --color-amber-300: #f0b866;
+  background-color: #0e141c;
+  color: #dbe4ef;
+}
+
+[data-theme="light"] .atelier-terminal .hover\:text-white:hover {
+  color: #ffffff;
+}
+
+/* Custom thin scrollbars harmonized with Atelier Light & Dark */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--atelier-border-strong) transparent;
+}
+
 ::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
+  width: 7px;
+  height: 7px;
 }
 
 ::-webkit-scrollbar-track {
@@ -23,10 +196,10 @@
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #27272a;
+  background: var(--atelier-border-strong);
   border-radius: 9999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #3f3f46;
+  background: var(--color-zinc-500);
 }

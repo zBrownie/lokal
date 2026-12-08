@@ -77,11 +77,6 @@ function FileTypeIcon({ name }: { name: string }) {
   return <FileText className="w-3.5 h-3.5 text-zinc-400 shrink-0" />;
 }
 
-function folderTitle(dir: string): string {
-  const parts = dir.replace(/[\\/]+$/, "").split(/[\\/]/);
-  return parts[parts.length - 1] || dir;
-}
-
 export function WorkspaceExplorer({
   workspaceDir,
   refreshSignal,
@@ -557,14 +552,22 @@ export function WorkspaceExplorer({
           hasOpenEditor ? "shrink-0" : "flex-1"
         }`}
       >
-        {/* Cabeçalho do Explorer */}
-        <div className="shrink-0 px-3 py-2 border-b border-zinc-800/80 flex items-center justify-between gap-1.5">
+        {/* Cabeçalho do Explorer (alinhado à linha dos 3 botões de janela) */}
+        <div
+          data-tauri-drag-region
+          className={`h-12 shrink-0 pl-3 border-b border-zinc-800/80 flex items-center justify-between gap-1.5 select-none ${
+            hasOpenEditor ? "pr-3" : "pr-[144px]"
+          }`}
+        >
           <div
+            data-tauri-drag-region
             title={workspaceDir}
             className="flex items-center gap-1.5 min-w-0 text-xs font-semibold text-zinc-200"
           >
             <FolderOpen className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-            <span className="truncate">{folderTitle(workspaceDir)}</span>
+            <span data-tauri-drag-region className="truncate">
+              Explorer
+            </span>
           </div>
 
           <div className="flex items-center gap-0.5 shrink-0">
@@ -664,9 +667,12 @@ export function WorkspaceExplorer({
 
       {/* Painel do Editor de Código (aparece ao clicar em um arquivo) */}
       {activeTab && (
-        <div className="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden bg-[#0c0c0e]">
+        <div className="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden atelier-code-surface">
           {/* Barra de Abas abertas */}
-          <div className="shrink-0 border-b border-zinc-800/80 bg-zinc-950 flex items-center justify-between gap-1 px-1.5 py-1">
+          <div
+            data-tauri-drag-region
+            className="h-12 shrink-0 border-b border-zinc-800/80 bg-zinc-950 flex items-center justify-between gap-1 pl-1.5 pr-[144px]"
+          >
             <div className="flex items-center gap-1 overflow-x-auto min-w-0">
               {openTabs.map((tab) => {
                 const selected = tab.relativePath === activeTab.relativePath;

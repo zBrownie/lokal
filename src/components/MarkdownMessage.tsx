@@ -22,7 +22,7 @@ function CodeBlock({ language, code }: CodeBlockProps) {
   }
 
   return (
-    <div className="my-3 rounded-xl overflow-hidden border border-zinc-800 bg-zinc-950">
+    <div className="my-3 rounded-xl overflow-hidden border border-zinc-800 atelier-code-surface">
       <div className="flex items-center justify-between px-3.5 py-1.5 bg-zinc-900/90 border-b border-zinc-800 text-[11px] text-zinc-400">
         <span className="font-mono">{language || "código"}</span>
         <button
