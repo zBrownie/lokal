@@ -3,10 +3,11 @@ use std::fs;
 use std::path::{Component, Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
-const MAX_TREE_NODES: usize = 600;
+const MAX_TREE_NODES: usize = 2500;
 const MAX_EDITOR_FILE_BYTES: u64 = 2 * 1024 * 1024; // 2 MB
 
-const IGNORED_DIRS: &[&str] = &[
+// Pastas pesadas aparecem na árvore, mas seus filhos são carregados sob demanda ao expandir
+const LAZY_DIRS: &[&str] = &[
     ".git",
     "node_modules",
     "target",
@@ -28,6 +29,7 @@ pub struct WorkspaceNode {
     pub is_dir: bool,
     pub size_bytes: u64,
     pub modified_ms: u64,
+    pub children_loaded: bool,
     pub children: Vec<WorkspaceNode>,
 }
 
@@ -100,13 +102,6 @@ fn build_tree_recursive(
         let path = entry.path();
         let name = entry.file_name().to_string_lossy().to_string();
         if path.is_dir() {
-            if IGNORED_DIRS
-                .iter()
-                .any(|d| d.eq_ignore_ascii_case(&name))
-                || name == ".DS_Store"
-            {
-                continue;
-            }
             dirs.push((name, path, entry));
         } else if path.is_file() {
             files.push((name, path, entry));
@@ -132,7 +127,14 @@ fn build_tree_recursive(
             .metadata()
             .map(|m| modified_ms_of(&m))
             .unwrap_or(0);
-        let children = build_tree_recursive(root, &path, depth + 1, max_depth, counter);
+
+        let is_lazy = LAZY_DIRS.iter().any(|d| d.eq_ignore_ascii_case(&name));
+        let can_recurse = !is_lazy && depth < max_depth && *counter < MAX_TREE_NODES;
+        let children = if can_recurse {
+            build_tree_recursive(root, &path, depth + 1, max_depth, counter)
+        } else {
+            Vec::new()
+        };
 
         nodes.push(WorkspaceNode {
             name,
@@ -140,6 +142,7 @@ fn build_tree_recursive(
             is_dir: true,
             size_bytes: 0,
             modified_ms,
+            children_loaded: can_recurse,
             children,
         });
     }
@@ -165,6 +168,7 @@ fn build_tree_recursive(
             is_dir: false,
             size_bytes,
             modified_ms,
+            children_loaded: true,
             children: Vec::new(),
         });
     }
@@ -176,10 +180,33 @@ pub async fn list_workspace_tree(workspace_dir: String) -> Result<Vec<WorkspaceN
     tokio::task::spawn_blocking(move || {
         let root = canonical_root(&workspace_dir)?;
         let mut counter = 0usize;
-        Ok(build_tree_recursive(&root, &root, 0, 5, &mut counter))
+        Ok(build_tree_recursive(&root, &root, 0, 8, &mut counter))
     })
     .await
     .map_err(|e| format!("Erro interno ao listar pasta: {e}"))?
+}
+
+pub async fn list_workspace_dir(
+    workspace_dir: String,
+    relative_path: String,
+) -> Result<Vec<WorkspaceNode>, String> {
+    tokio::task::spawn_blocking(move || {
+        let root = canonical_root(&workspace_dir)?;
+        let clean_rel = sanitize_rel(&relative_path)?;
+        let target = root.join(&clean_rel);
+        if !target.exists() || !target.is_dir() {
+            return Err("Pasta não encontrada.".to_string());
+        }
+        let canon = fs::canonicalize(&target)
+            .map_err(|e| format!("Erro ao acessar pasta: {e}"))?;
+        if !canon.starts_with(&root) {
+            return Err("Caminho fora da pasta autorizada.".to_string());
+        }
+        let mut counter = 0usize;
+        Ok(build_tree_recursive(&root, &canon, 0, 1, &mut counter))
+    })
+    .await
+    .map_err(|e| format!("Erro interno ao listar subpasta: {e}"))?
 }
 
 pub async fn read_workspace_text_file(

@@ -673,6 +673,14 @@ async fn list_workspace_tree(workspace_dir: String) -> Result<Vec<WorkspaceNode>
 }
 
 #[tauri::command]
+async fn list_workspace_dir(
+    workspace_dir: String,
+    relative_path: String,
+) -> Result<Vec<WorkspaceNode>, String> {
+    workspace::list_workspace_dir(workspace_dir, relative_path).await
+}
+
+#[tauri::command]
 async fn read_workspace_text_file(
     workspace_dir: String,
     relative_path: String,
@@ -863,6 +871,7 @@ pub fn run() {
             install_skill_from_registry,
             execute_registry_tool,
             list_workspace_tree,
+            list_workspace_dir,
             read_workspace_text_file,
             write_workspace_text_file,
             create_workspace_entry,

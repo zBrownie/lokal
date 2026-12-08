@@ -338,6 +338,7 @@ export interface WorkspaceNode {
   isDir: boolean;
   sizeBytes: number;
   modifiedMs: number;
+  childrenLoaded: boolean;
   children: WorkspaceNode[];
 }
 
@@ -584,6 +585,11 @@ export const tauriApi = {
 
   listWorkspaceTree: (workspaceDir: string) =>
     invoke<WorkspaceNode[]>("list_workspace_tree", { workspaceDir }),
+  listWorkspaceDir: (workspaceDir: string, relativePath: string) =>
+    invoke<WorkspaceNode[]>("list_workspace_dir", {
+      workspaceDir,
+      relativePath,
+    }),
   readWorkspaceTextFile: (workspaceDir: string, relativePath: string) =>
     invoke<WorkspaceFileContent>("read_workspace_text_file", {
       workspaceDir,
