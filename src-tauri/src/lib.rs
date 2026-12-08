@@ -1,3 +1,4 @@
+mod api_proxy;
 mod api_settings;
 mod attachments;
 mod db;
@@ -10,6 +11,7 @@ mod terminal;
 mod tools;
 mod workspace;
 
+use api_proxy::ApiUsageStats;
 use api_settings::ApiSettings;
 use attachments::{AttachmentPayload, ImageAttachmentPayload};
 use db::{AddMessageRequest, ChatMessage, Conversation, DbState};
@@ -112,6 +114,17 @@ fn set_auto_load_last_model(app: AppHandle, enabled: bool) -> Result<ApiSettings
     api_settings::set_auto_load_last_model(&app, enabled)
 }
 
+#[tauri::command]
+fn get_api_usage(state: State<'_, EngineState>) -> ApiUsageStats {
+    state.api_usage()
+}
+
+#[tauri::command]
+fn reset_api_usage(app: AppHandle, state: State<'_, EngineState>) -> ApiUsageStats {
+    state.usage_tracker().reset(&app);
+    state.api_usage()
+}
+
 fn show_main_window(app: &AppHandle) {
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.show();
@@ -120,18 +133,134 @@ fn show_main_window(app: &AppHandle) {
     }
 }
 
+struct TrayMenuState {
+    model_item: tauri::menu::MenuItem<tauri::Wry>,
+    context_item: tauri::menu::MenuItem<tauri::Wry>,
+    stop_item: tauri::menu::MenuItem<tauri::Wry>,
+}
+
+fn format_thousands(n: u64) -> String {
+    let s = n.to_string();
+    let mut out = String::with_capacity(s.len() + s.len() / 3);
+    for (idx, ch) in s.chars().rev().enumerate() {
+        if idx > 0 && idx % 3 == 0 {
+            out.push('.');
+        }
+        out.push(ch);
+    }
+    out.chars().rev().collect()
+}
+
+fn truncate_str(s: &str, max_chars: usize) -> String {
+    let count = s.chars().count();
+    if count <= max_chars {
+        s.to_string()
+    } else {
+        let mut truncated: String = s.chars().take(max_chars.saturating_sub(3)).collect();
+        truncated.push_str("...");
+        truncated
+    }
+}
+
+pub fn refresh_tray(app: &AppHandle) {
+    let Some(engine_state) = app.try_state::<EngineState>() else {
+        return;
+    };
+    let summary = engine_state.running_summary();
+    let usage = engine_state.api_usage();
+
+    let (tooltip, model_label, context_label, can_stop) = match summary {
+        Some((model_name, ctx_limit)) => {
+            let used = usage.total_tokens;
+            let pct = if ctx_limit > 0 {
+                ((used as f64 / ctx_limit as f64) * 100.0).round().min(100.0) as u64
+            } else {
+                0
+            };
+            let used_fmt = format_thousands(used);
+            let limit_fmt = format_thousands(ctx_limit as u64);
+            let active_tag = if usage.active_requests > 0 {
+                " (processando...)"
+            } else {
+                ""
+            };
+            let tps_tag = usage
+                .tokens_per_sec
+                .map(|t| format!(" · {t:.1} tok/s"))
+                .unwrap_or_default();
+
+            let tip = format!(
+                "Lokal — {}\nContexto: {} / {} ({}%){}",
+                truncate_str(&model_name, 45),
+                used_fmt,
+                limit_fmt,
+                pct,
+                active_tag
+            );
+            let m_lbl = format!("IA: {}", truncate_str(&model_name, 48));
+            let c_lbl = format!(
+                "Contexto: {} / {} ({}%){}{}",
+                used_fmt, limit_fmt, pct, tps_tag, active_tag
+            );
+            (tip, m_lbl, c_lbl, true)
+        }
+        None => (
+            "Lokal — Nenhum modelo ativo".to_string(),
+            "IA: Nenhuma carregada".to_string(),
+            "Contexto: —".to_string(),
+            false,
+        ),
+    };
+
+    if let Some(tray) = app.tray_by_id("lokal-tray") {
+        let _ = tray.set_tooltip(Some(truncate_str(&tooltip, 125)));
+    }
+    if let Some(menu_state) = app.try_state::<TrayMenuState>() {
+        let _ = menu_state.model_item.set_text(model_label);
+        let _ = menu_state.context_item.set_text(context_label);
+        let _ = menu_state.stop_item.set_enabled(can_stop);
+    }
+}
+
 fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
     use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
     use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 
+    let model_item = MenuItem::with_id(
+        app,
+        "tray_model_info",
+        "IA: Nenhuma carregada",
+        false,
+        None::<&str>,
+    )?;
+    let context_item =
+        MenuItem::with_id(app, "tray_context_info", "Contexto: —", false, None::<&str>)?;
+    let sep_info = PredefinedMenuItem::separator(app)?;
     let open = MenuItem::with_id(app, "tray_open", "Abrir Lokal", true, None::<&str>)?;
-    let stop = MenuItem::with_id(app, "tray_stop", "Parar modelo carregado", true, None::<&str>)?;
+    let stop = MenuItem::with_id(app, "tray_stop", "Parar modelo carregado", false, None::<&str>)?;
     let separator = PredefinedMenuItem::separator(app)?;
     let quit = MenuItem::with_id(app, "tray_quit", "Sair do Lokal", true, None::<&str>)?;
-    let menu = Menu::with_items(app, &[&open, &stop, &separator, &quit])?;
+    let menu = Menu::with_items(
+        app,
+        &[
+            &model_item,
+            &context_item,
+            &sep_info,
+            &open,
+            &stop,
+            &separator,
+            &quit,
+        ],
+    )?;
+
+    app.manage(TrayMenuState {
+        model_item,
+        context_item,
+        stop_item: stop,
+    });
 
     let mut builder = TrayIconBuilder::with_id("lokal-tray")
-        .tooltip("Lokal — IA local")
+        .tooltip("Lokal — Nenhum modelo ativo")
         .menu(&menu)
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| match event.id().as_ref() {
@@ -633,6 +762,8 @@ pub fn run() {
             set_api_allow_lan,
             set_keep_running_in_tray,
             set_auto_load_last_model,
+            get_api_usage,
+            reset_api_usage,
             get_models_overview,
             download_model,
             pause_model_download,

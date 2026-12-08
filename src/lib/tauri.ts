@@ -74,6 +74,17 @@ export interface ApiSettings {
   lastGpuLayers: number | null;
 }
 
+export interface ApiUsageStats {
+  promptTokens: number;
+  completionTokens: number;
+  totalTokens: number;
+  tokensPerSec: number | null;
+  requestCount: number;
+  activeRequests: number;
+  lastEndpoint: string | null;
+  lastUpdatedMs: number | null;
+}
+
 export interface EngineDownloadProgress {
   stage: "checking" | "downloading" | "extracting" | "done" | "error";
   downloadedBytes: number;
@@ -388,6 +399,12 @@ export const tauriApi = {
     invoke<ApiSettings>("set_keep_running_in_tray", { keep }),
   setAutoLoadLastModel: (enabled: boolean) =>
     invoke<ApiSettings>("set_auto_load_last_model", { enabled }),
+  getApiUsage: () => invoke<ApiUsageStats>("get_api_usage"),
+  resetApiUsage: () => invoke<ApiUsageStats>("reset_api_usage"),
+  onApiUsageUpdated: (
+    cb: (stats: ApiUsageStats) => void
+  ): Promise<UnlistenFn> =>
+    listen<ApiUsageStats>("api-usage-updated", (event) => cb(event.payload)),
   onEngineStatusChanged: (cb: () => void): Promise<UnlistenFn> =>
     listen("engine-status-changed", () => cb()),
 
