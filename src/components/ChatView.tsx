@@ -593,6 +593,7 @@ export function ChatView({
   const [liveToolEvents, setLiveToolEvents] = useState<ToolEventRecord[]>([]);
   const [pendingApproval, setPendingApproval] =
     useState<PendingToolApproval | null>(null);
+  const [hitRoundLimit, setHitRoundLimit] = useState(false);
   const [contextOverflow, setContextOverflow] = useState<{
     neededTokens: number | null;
     availableTokens: number | null;
@@ -1129,6 +1130,7 @@ export function ChatView({
     }
 
     setContextOverflow(null);
+    setHitRoundLimit(false);
     const { activeMessages, summaryFromReset } =
       getActiveContextSlice(historyMessages);
 
@@ -1205,7 +1207,26 @@ export function ChatView({
       ? "\n\n[Terminal Windows ativo] Você pode usar `run_terminal_command` com comandos PowerShell 5.1 (use `;` em vez de `&&`, prefira cmdlets como `Get-ChildItem`, `Select-String`, `git`, `npm`, `cargo`, `python`)."
       : "";
 
-    const effectiveSystemPrompt = `${baseSystemPrompt}${permissionHint}${workspaceHint}${summaryHint}${skillsHint}${thinkingFindSkillsHint}${terminalHint}`;
+    let projectInstructionsHint = "";
+    if (workspaceDir) {
+      for (const candidate of ["AGENTS.md", "LOKAL.md"]) {
+        try {
+          const doc = await tauriApi.readWorkspaceTextFile(
+            workspaceDir,
+            candidate
+          );
+          if (doc?.content?.trim()) {
+            const clipped = doc.content.trim().slice(0, 4000);
+            projectInstructionsHint = `\n\n[Instruções do projeto (${candidate})]\n${clipped}`;
+            break;
+          }
+        } catch {
+          // Arquivo opcional não encontrado
+        }
+      }
+    }
+
+    const effectiveSystemPrompt = `${baseSystemPrompt}${permissionHint}${workspaceHint}${projectInstructionsHint}${summaryHint}${skillsHint}${thinkingFindSkillsHint}${terminalHint}`;
 
     const includeSkillRegistry = thinkingEnabled || hasThinkingSkillExplicit;
     const { definitions: activeTools, pluginBindings } = getToolsForSession(
@@ -1257,25 +1278,77 @@ export function ChatView({
     setLiveDraft(latestUpdate);
 
     try {
-      const MAX_TOOL_ROUNDS = 5;
+      const MAX_TOOL_ROUNDS = 25;
+      let completedNormally = false;
+      const effectiveCtxLimit = targetEngine.activeCtxSize ?? ctxSize;
+
+      const compactOlderToolOutputs = (keepRecent = 4): number => {
+        const toolIndices: number[] = [];
+        for (let i = 0; i < workingMessages.length; i++) {
+          if (workingMessages[i].role === "tool") {
+            toolIndices.push(i);
+          }
+        }
+        const cutoff = Math.max(0, toolIndices.length - keepRecent);
+        let count = 0;
+        for (let k = 0; k < cutoff; k++) {
+          const msg = workingMessages[toolIndices[k]];
+          if (
+            msg.role === "tool" &&
+            msg.content.length > 600 &&
+            !msg.content.startsWith("[Saída compactada")
+          ) {
+            msg.content = `[Saída compactada de ${msg.name ?? "ferramenta"} para economizar contexto (${msg.content.length} chars originais)]`;
+            count++;
+          }
+        }
+        return count;
+      };
 
       for (let round = 0; round < MAX_TOOL_ROUNDS; round++) {
-        if (controller.signal.aborted) break;
+        if (controller.signal.aborted) {
+          completedNormally = true;
+          break;
+        }
 
-        latestUpdate = await streamChatCompletion({
-          serverUrl: targetEngine.serverUrl,
-          apiKey: targetEngine.apiKey,
-          messages: workingMessages,
-          tools: activeTools.length > 0 ? activeTools : undefined,
-          enableThinking: thinkingEnabled || hasThinkingSkillExplicit,
-          temperature: profile.temperature,
-          topP: profile.topP,
-          signal: controller.signal,
-          onUpdate: (upd) => {
-            latestUpdate = upd;
-            setLiveDraft(upd);
-          },
-        });
+        if (
+          round >= 2 &&
+          latestUpdate.promptTokens &&
+          effectiveCtxLimit > 0 &&
+          latestUpdate.promptTokens >= effectiveCtxLimit * 0.72
+        ) {
+          compactOlderToolOutputs(4);
+        }
+
+        const runStreamRound = () =>
+          streamChatCompletion({
+            serverUrl: targetEngine.serverUrl!,
+            apiKey: targetEngine.apiKey,
+            messages: workingMessages,
+            tools: activeTools.length > 0 ? activeTools : undefined,
+            enableThinking: thinkingEnabled || hasThinkingSkillExplicit,
+            temperature: profile.temperature,
+            topP: profile.topP,
+            signal: controller.signal,
+            onUpdate: (upd) => {
+              latestUpdate = upd;
+              setLiveDraft(upd);
+            },
+          });
+
+        try {
+          latestUpdate = await runStreamRound();
+        } catch (roundErr) {
+          if (
+            roundErr instanceof ContextSizeExceededError &&
+            round > 0 &&
+            compactOlderToolOutputs(2) > 0
+          ) {
+            latestUpdate = await runStreamRound();
+          } else {
+            throw roundErr;
+          }
+        }
 
         if (latestUpdate.reasoning.trim()) {
           accumulatedReasoning = [
@@ -1291,6 +1364,7 @@ export function ChatView({
           latestUpdate.toolCalls.length === 0 ||
           controller.signal.aborted
         ) {
+          completedNormally = true;
           break;
         }
 
@@ -1495,6 +1569,10 @@ export function ChatView({
           promptTokens: latestUpdate.promptTokens,
         });
       }
+
+      if (!completedNormally && !controller.signal.aborted) {
+        setHitRoundLimit(true);
+      }
     } catch (err) {
       const isAbort =
         err instanceof DOMException && err.name === "AbortError";
@@ -1570,10 +1648,11 @@ export function ChatView({
     }
   }
 
-  async function handleSend() {
-    const trimmed = input.trim();
+  async function handleSend(overridePrompt?: string) {
+    const isOverride = typeof overridePrompt === "string";
+    const trimmed = (isOverride ? overridePrompt : input).trim();
     if (
-      (!trimmed && attachments.length === 0 && imageAttachments.length === 0) ||
+      (!trimmed && (isOverride || (attachments.length === 0 && imageAttachments.length === 0))) ||
       streaming
     ) {
       return;
@@ -1596,17 +1675,20 @@ export function ChatView({
       (imageAttachments.length > 0
         ? "Descreva e analise esta imagem em detalhes."
         : "Analise os arquivos anexados e faça um resumo claro.");
-    const fullUserContent = buildMessageWithAttachments(
-      userPrompt,
-      attachments
-    );
+    const fullUserContent = isOverride
+      ? userPrompt
+      : buildMessageWithAttachments(userPrompt, attachments);
     const imagesPayloadJson =
-      imageAttachments.length > 0 ? JSON.stringify(imageAttachments) : null;
+      !isOverride && imageAttachments.length > 0
+        ? JSON.stringify(imageAttachments)
+        : null;
 
-    setInput("");
-    writeStoredDraft(activeConvId, "");
-    setAttachments([]);
-    setImageAttachments([]);
+    if (!isOverride) {
+      setInput("");
+      writeStoredDraft(activeConvId, "");
+      setAttachments([]);
+      setImageAttachments([]);
+    }
     setContextOverflow(null);
 
     let convId = activeConvId;
@@ -2252,6 +2334,35 @@ export function ChatView({
               </div>
             )}
 
+            {hitRoundLimit && !streaming && (
+              <div className="rounded-xl border border-indigo-500/30 bg-indigo-500/10 px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 text-xs text-indigo-100">
+                <span>
+                  O assistente atingiu o limite de 25 etapas seguidas nesta resposta.
+                </span>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setHitRoundLimit(false);
+                      void handleSend(
+                        "Continue de onde parou e conclua a tarefa."
+                      );
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg font-medium bg-indigo-600 hover:bg-indigo-500 text-white transition cursor-pointer"
+                  >
+                    Continuar tarefa
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setHitRoundLimit(false)}
+                    className="p-1 rounded-lg text-indigo-300 hover:text-white cursor-pointer"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+            )}
+
             {contextOverflow && (
               <div className="rounded-xl border border-amber-500/35 bg-amber-500/10 px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs text-amber-100">
                 <div className="space-y-0.5">
@@ -2433,7 +2544,7 @@ export function ChatView({
               ) : (
                 <button
                   type="button"
-                  onClick={handleSend}
+                  onClick={() => void handleSend()}
                   disabled={
                     !engine?.serverRunning ||
                     (!input.trim() &&

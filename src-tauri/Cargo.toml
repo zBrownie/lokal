@@ -1,6 +1,6 @@
 [package]
 name = "lokal"
-version = "0.3.2"
+version = "0.3.3"
 description = "Interface simples e intuitiva para rodar LLMs localmente com llama.cpp"
 authors = ["Bruno Zenerato"]
 edition = "2021"
