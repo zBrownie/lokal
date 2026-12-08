@@ -28,7 +28,25 @@ pub async fn execute_tool(
     workspace_dir: Option<&str>,
     write_approved: bool,
 ) -> ToolExecutionResult {
-    let args: Value = serde_json::from_str(arguments_json).unwrap_or_else(|_| json!({}));
+    let trimmed_args = arguments_json.trim();
+    let args: Value = if trimmed_args.is_empty() {
+        json!({})
+    } else {
+        match serde_json::from_str(trimmed_args) {
+            Ok(v) => v,
+            Err(e) => {
+                return ToolExecutionResult {
+                    ok: false,
+                    tool_name: name.to_string(),
+                    display_label: format!("Argumentos inválidos em {name}"),
+                    summary: "JSON de argumentos inválido.".to_string(),
+                    output: format!(
+                        "Erro: os argumentos enviados para '{name}' não são um JSON válido ({e}). Corrija a sintaxe JSON e chame a ferramenta novamente."
+                    ),
+                };
+            }
+        }
+    };
 
     match name {
         "get_current_datetime" => tool_current_datetime(),
@@ -181,7 +199,9 @@ pub async fn execute_tool(
             tool_name: name.to_string(),
             display_label: format!("Ferramenta desconhecida: {name}"),
             summary: "Ferramenta não suportada.".to_string(),
-            output: format!("Erro: ferramenta '{name}' não existe."),
+            output: format!(
+                "Erro: ferramenta '{name}' não existe. Use uma das ferramentas disponíveis: list_workspace_files, search_in_workspace, read_workspace_file, save_workspace_file, edit_workspace_file, run_terminal_command, web_search, fetch_webpage, calculate, get_current_datetime."
+            ),
         },
     }
 }

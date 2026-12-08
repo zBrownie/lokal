@@ -16,9 +16,16 @@ Este projeto segue o padrão [Versionamento Semântico (SemVer)](https://semver.
 - **Instância única:** abrir o atalho do Lokal quando ele já estiver rodando (inclusive na bandeja) traz a janela existente para frente em vez de abrir outra cópia.
 - **Fallback de chamadas de ferramenta em texto:** modelos como `qwen2.5-coder` que emitem chamadas de ferramenta em blocos ```` ```json ``` ```` ou `<tool_call>` no conteúdo passam a ter suas ferramentas detectadas e executadas normalmente no Chat.
 - **Medidor de contexto ao vivo na API Local:** proxy HTTP em Rust acompanha em tempo real os tokens de prompt, resposta, velocidade (`tok/s`) e percentual do contexto usado por ferramentas externas (como Claude Code, VS Code ou scripts) nos endpoints `/v1/chat/completions`, `/v1/completions` e `/v1/messages`.
+- **Modo agêntico aprimorado:** limite de rodadas por resposta ampliado de 5 para 25 (com botão **Continuar tarefa** ao atingir o teto), compactação automática de saídas antigas de ferramentas em sessões longas, leitura automática de `AGENTS.md` ou `LOKAL.md`, prévia de diff antes de aplicar edições no modo Editar, checkpoint com botão **Desfazer alterações** e tolerância a falhas/JSON inválido em tool calls.
 
 
 
+
+
+## [0.3.3] - 2026-12-08
+
+### Alterado
+- Atualização de versão para v0.3.3.
 
 ## [0.3.2] - 2026-12-08
 

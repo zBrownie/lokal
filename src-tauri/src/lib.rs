@@ -19,7 +19,7 @@ use engine::{EngineState, EngineStatus, LocalModelInspection, StartServerRequest
 use extensions::{ExtensionsOverview, PluginItem, RegistrySkillResult, SaveSkillRequest};
 use terminal::{TerminalState, TerminalStatus};
 use tools::ToolExecutionResult;
-use workspace::{WorkspaceFileContent, WorkspaceNode};
+use workspace::{SnapshotFile, WorkspaceFileContent, WorkspaceNode};
 use hardware::HardwareProfile;
 use models::{
     DownloadManager, HfGgufFile, HfRepoSummary, ModelDownloadRequest, ModelsOverview,
@@ -647,6 +647,14 @@ async fn create_workspace_entry(
     workspace::create_workspace_entry(workspace_dir, relative_path, is_dir).await
 }
 
+#[tauri::command]
+async fn restore_workspace_snapshot(
+    workspace_dir: String,
+    files: Vec<SnapshotFile>,
+) -> Result<usize, String> {
+    workspace::restore_workspace_snapshot(workspace_dir, files).await
+}
+
 // --- Terminal Integrado (Ctrl+J) ---
 
 #[tauri::command]
@@ -802,6 +810,7 @@ pub fn run() {
             read_workspace_text_file,
             write_workspace_text_file,
             create_workspace_entry,
+            restore_workspace_snapshot,
             start_terminal,
             send_terminal_command,
             restart_terminal

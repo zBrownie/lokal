@@ -378,6 +378,12 @@ export interface AttachmentPayload {
   content: string;
 }
 
+export interface SnapshotFile {
+  relativePath: string;
+  existed: boolean;
+  previousContent: string;
+}
+
 export const tauriApi = {
   getSystemOverview: () => invoke<SystemOverview>("get_system_overview"),
   getEngineStatus: () => invoke<EngineStatus>("get_engine_status"),
@@ -580,6 +586,8 @@ export const tauriApi = {
       relativePath,
       isDir,
     }),
+  restoreWorkspaceSnapshot: (workspaceDir: string, files: SnapshotFile[]) =>
+    invoke<number>("restore_workspace_snapshot", { workspaceDir, files }),
 
   startTerminal: (cwd?: string | null) =>
     invoke<TerminalStatus>("start_terminal", { cwd: cwd ?? null }),
