@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
+import { openUrl } from "@tauri-apps/plugin-opener";
 import {
   AlertTriangle,
+  ArrowUpCircle,
   Boxes,
   CheckCircle2,
   ChevronDown,
@@ -26,6 +28,8 @@ import {
 } from "lucide-react";
 import {
   tauriApi,
+  type AppUpdateInfo,
+  type AppUpdateProgress,
   type EngineDownloadProgress,
   type EngineStatus,
   type ExtensionsOverview,
@@ -105,6 +109,14 @@ export default function App() {
 
   const [logs, setLogs] = useState<string[]>([]);
   const [showLogs, setShowLogs] = useState(false);
+
+  const [updateInfo, setUpdateInfo] = useState<AppUpdateInfo | null>(null);
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
+  const [installingUpdate, setInstallingUpdate] = useState(false);
+  const [updateProgress, setUpdateProgress] =
+    useState<AppUpdateProgress | null>(null);
+  const [updateModalOpen, setUpdateModalOpen] = useState(false);
+  const [updateNotice, setUpdateNotice] = useState<string | null>(null);
 
   // Sincroniza tema Atelier (Claro / Escuro) no DOM e no localStorage
   useEffect(() => {
@@ -189,6 +201,24 @@ export default function App() {
     let unlistenModel: (() => void) | undefined;
     let unlistenLog: (() => void) | undefined;
     let unlistenStatus: (() => void) | undefined;
+    let unlistenAppUpdate: (() => void) | undefined;
+
+    tauriApi
+      .onAppUpdateProgress((p) => setUpdateProgress(p))
+      .then((fn) => {
+        unlistenAppUpdate = fn;
+      })
+      .catch(() => {});
+
+    // Verificação silenciosa de nova versão no GitHub ao iniciar
+    tauriApi
+      .checkAppUpdate()
+      .then((info) => {
+        if (info.hasUpdate) {
+          setUpdateInfo(info);
+        }
+      })
+      .catch(() => {});
 
     // Mudanças feitas fora da UI (ex.: "Parar modelo" pelo ícone da bandeja)
     tauriApi
@@ -239,6 +269,7 @@ export default function App() {
       unlistenModel?.();
       unlistenLog?.();
       unlistenStatus?.();
+      unlistenAppUpdate?.();
     };
   }, []);
 
@@ -341,6 +372,47 @@ export default function App() {
       setEngine(updated);
     } catch (err) {
       setErrorMsg(String(err));
+    }
+  }
+
+  async function handleCheckAppUpdate() {
+    if (updateInfo?.hasUpdate) {
+      setUpdateModalOpen(true);
+      return;
+    }
+    setCheckingUpdate(true);
+    setUpdateNotice(null);
+    try {
+      const info = await tauriApi.checkAppUpdate();
+      setUpdateInfo(info);
+      if (info.hasUpdate) {
+        setUpdateModalOpen(true);
+      } else {
+        setUpdateNotice("Você já está na última versão.");
+        setTimeout(() => setUpdateNotice(null), 3500);
+      }
+    } catch (err) {
+      setErrorMsg(String(err));
+    } finally {
+      setCheckingUpdate(false);
+    }
+  }
+
+  async function handleInstallAppUpdate() {
+    setErrorMsg(null);
+    setInstallingUpdate(true);
+    setUpdateProgress({
+      stage: "checking",
+      downloadedBytes: 0,
+      totalBytes: 0,
+      percent: 0,
+      message: "Preparando download da atualização...",
+    });
+    try {
+      await tauriApi.installAppUpdate();
+    } catch (err) {
+      setErrorMsg(String(err));
+      setInstallingUpdate(false);
     }
   }
 
@@ -530,6 +602,44 @@ export default function App() {
               {!navCollapsed && (
                 <span className="text-[10px] px-1.5 py-0.5 rounded bg-zinc-900 border border-zinc-800 text-zinc-500">
                   Atelier
+                </span>
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={handleCheckAppUpdate}
+              disabled={checkingUpdate}
+              title={
+                updateInfo?.hasUpdate
+                  ? `Nova versão v${updateInfo.latestVersion} disponível`
+                  : "Verificar atualizações no GitHub"
+              }
+              className={`w-full flex items-center ${
+                navCollapsed ? "justify-center px-2" : "justify-between px-3"
+              } py-2.5 rounded-xl text-xs font-medium transition cursor-pointer gap-2.5 ${
+                updateInfo?.hasUpdate
+                  ? "bg-emerald-500/15 text-emerald-300 border border-emerald-500/35 hover:bg-emerald-500/25"
+                  : "text-zinc-400 hover:text-zinc-100 hover:bg-zinc-900"
+              }`}
+            >
+              <span className="flex items-center gap-2.5 min-w-0">
+                {checkingUpdate ? (
+                  <Loader2 className="w-4 h-4 shrink-0 animate-spin" />
+                ) : (
+                  <ArrowUpCircle className="w-4 h-4 shrink-0" />
+                )}
+                {!navCollapsed && (
+                  <span className="truncate">
+                    {updateInfo?.hasUpdate
+                      ? `Atualizar v${updateInfo.latestVersion}`
+                      : updateNotice ?? "Atualizações"}
+                  </span>
+                )}
+              </span>
+              {!navCollapsed && updateInfo?.hasUpdate && (
+                <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-200 font-medium">
+                  Nova
                 </span>
               )}
             </button>
@@ -1056,6 +1166,108 @@ export default function App() {
           onClose={() => setTerminalOpen(false)}
         />
       </div>
+
+      {updateModalOpen && updateInfo && (
+        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="w-full max-w-lg rounded-2xl border border-zinc-800 bg-zinc-900 p-5 space-y-4 shadow-2xl">
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 flex items-center justify-center shrink-0">
+                  <ArrowUpCircle className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-semibold text-white">
+                    Nova versão disponível: v{updateInfo.latestVersion}
+                  </h3>
+                  <p className="text-xs text-zinc-400 mt-0.5">
+                    Versão atual: v{updateInfo.currentVersion}
+                    {updateInfo.installerSize
+                      ? ` · Instalador: ${formatBytes(updateInfo.installerSize)}`
+                      : ""}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                disabled={installingUpdate}
+                onClick={() => setUpdateModalOpen(false)}
+                className="text-xs text-zinc-400 hover:text-white disabled:opacity-40 cursor-pointer"
+              >
+                Fechar
+              </button>
+            </div>
+
+            {updateInfo.releaseNotes && (
+              <div className="rounded-xl border border-zinc-800 bg-zinc-950/70 p-3 max-h-48 overflow-y-auto text-xs text-zinc-300 whitespace-pre-wrap leading-relaxed">
+                {updateInfo.releaseNotes}
+              </div>
+            )}
+
+            {installingUpdate && updateProgress && (
+              <div className="rounded-xl border border-zinc-800 bg-zinc-950/70 p-3.5 space-y-2">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="text-zinc-200 font-medium">
+                    {updateProgress.message}
+                  </span>
+                  {updateProgress.totalBytes > 0 && (
+                    <span className="text-zinc-400">
+                      {formatBytes(updateProgress.downloadedBytes)} /{" "}
+                      {formatBytes(updateProgress.totalBytes)} (
+                      {Math.round(updateProgress.percent)}%)
+                    </span>
+                  )}
+                </div>
+                <div className="w-full h-2 rounded-full bg-zinc-800 overflow-hidden">
+                  <div
+                    className="h-full bg-emerald-500 transition-all duration-200"
+                    style={{
+                      width: `${Math.max(4, Math.round(updateProgress.percent))}%`,
+                    }}
+                  />
+                </div>
+              </div>
+            )}
+
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => {
+                  void openUrl(updateInfo.releaseUrl).catch(() => {
+                    window.open(updateInfo.releaseUrl, "_blank");
+                  });
+                }}
+                className="text-xs text-zinc-400 hover:text-zinc-200 underline underline-offset-2 cursor-pointer"
+              >
+                Ver release no GitHub
+              </button>
+
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={installingUpdate}
+                  onClick={() => setUpdateModalOpen(false)}
+                  className="px-3.5 py-2 rounded-xl text-xs font-medium border border-zinc-700 bg-zinc-800 hover:bg-zinc-700 disabled:opacity-40 text-zinc-200 transition cursor-pointer"
+                >
+                  Depois
+                </button>
+                <button
+                  type="button"
+                  disabled={installingUpdate || !updateInfo.installerUrl}
+                  onClick={handleInstallAppUpdate}
+                  className="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-medium bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white transition cursor-pointer"
+                >
+                  {installingUpdate ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Download className="w-3.5 h-3.5" />
+                  )}
+                  {installingUpdate ? "Baixando..." : "Baixar e atualizar"}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
