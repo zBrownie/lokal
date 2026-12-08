@@ -197,7 +197,7 @@ export function IntegratedTerminal({
   return (
     <div
       style={{ height: `${height}px` }}
-      className={`shrink-0 flex flex-col bg-[#09090b] border-t border-zinc-800/90 min-h-0 overflow-hidden ${
+      className={`atelier-terminal shrink-0 flex flex-col border-t border-zinc-800/90 min-h-0 overflow-hidden ${
         dragging ? "" : "transition-[height] duration-150"
       }`}
     >

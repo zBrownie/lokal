@@ -1849,9 +1849,14 @@ export function ChatView({
 
       {/* Área Principal do Chat */}
       <div className="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden bg-zinc-950">
-        {/* Barra superior minimalista do Chat */}
-        <div className="shrink-0 border-b border-zinc-800/80 px-4 py-2 flex items-center justify-between gap-3 bg-zinc-950/90">
-          <div className="flex items-center gap-2.5 min-w-0">
+        {/* Barra superior minimalista do Chat (arrastável para mover a janela) */}
+        <div
+          data-tauri-drag-region
+          className={`h-12 shrink-0 border-b border-zinc-800/80 pl-4 flex items-center justify-between gap-3 bg-zinc-950 select-none transition-[padding] duration-150 ${
+            workspaceDir && explorerOpen ? "pr-4" : "pr-[148px]"
+          }`}
+        >
+          <div data-tauri-drag-region className="flex items-center gap-2.5 min-w-0 flex-1">
             <button
               type="button"
               onClick={() => setSidebarOpen((v) => !v)}
@@ -1864,7 +1869,10 @@ export function ChatView({
                 <PanelLeftOpen className="w-4 h-4" />
               )}
             </button>
-            <span className="text-xs font-medium text-zinc-300 truncate">
+            <span
+              data-tauri-drag-region
+              className="text-xs font-medium text-zinc-300 truncate"
+            >
               {activeConversation?.title ?? "Nova conversa"}
             </span>
           </div>
