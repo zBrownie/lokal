@@ -55,7 +55,8 @@ import {
   type SkillItem,
   type SnapshotFile,
 } from "../lib/tauri";
-import { ASSISTANT_PROFILES, getProfileById } from "../lib/profiles";
+import { getLocalizedProfiles, getProfileById } from "../lib/profiles";
+import { useI18n } from "../lib/i18n";
 import {
   ContextSizeExceededError,
   streamChatCompletion,
@@ -592,7 +593,7 @@ function CopyButton({ text }: { text: string }) {
 
 export function ChatView({
   engine,
-  installedModels,
+  installedModels: _installedModels,
   skills,
   plugins,
   ctxSize,
@@ -602,6 +603,29 @@ export function ChatView({
   onRefreshExtensions,
   onError,
 }: ChatViewProps) {
+  const { t, lang, locale } = useI18n();
+  const localizedProfiles = getLocalizedProfiles(lang);
+  const starterPrompts =
+    lang === "en"
+      ? [
+          {
+            title: "Summarize text",
+            prompt: "Help me summarize the following text into clear bullet points:\n\n",
+          },
+          {
+            title: "Write an email",
+            prompt: "Write a polite, professional email to ",
+          },
+          {
+            title: "Explain simply",
+            prompt: "Explain simply with everyday examples what ",
+          },
+          {
+            title: "Review & improve",
+            prompt: "Proofread the text below, fixing errors and improving flow:\n\n",
+          },
+        ]
+      : STARTER_PROMPTS;
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [activeConvId, setActiveConvId] = useState<string | null>(null);
@@ -1197,7 +1221,7 @@ export function ChatView({
     const { activeMessages, summaryFromReset } =
       getActiveContextSlice(historyMessages);
 
-    const profile = getProfileById(profileId);
+    const profile = getProfileById(profileId, lang);
     const baseSystemPrompt =
       customSystemPrompt.trim() || profile.defaultSystemPrompt;
     const workspaceHint = workspaceDir
@@ -2004,7 +2028,7 @@ export function ChatView({
               className="w-full inline-flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-xl text-xs font-medium bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white transition cursor-pointer"
             >
               <Plus className="w-4 h-4" />
-              Nova conversa
+              {t("chat.newChat")}
             </button>
 
             <div className="relative">
@@ -2194,24 +2218,21 @@ export function ChatView({
                 />
                 <div className="space-y-1.5">
                   <h2 className="text-xl font-semibold text-white">
-                    Como posso ajudar hoje?
+                    {t("chat.emptyTitle")}
                   </h2>
                   <p className="text-sm text-zinc-400 max-w-md mx-auto">
-                    Tudo acontece localmente no seu computador — suas conversas
-                    não são enviadas para a nuvem.
+                    {t("chat.emptySubtitle")}
                   </p>
                 </div>
 
                 {!engine?.serverRunning && (
                   <div className="max-w-md mx-auto rounded-xl border border-amber-500/25 bg-amber-500/10 px-4 py-3 text-xs text-amber-200">
-                    {installedModels.length > 0
-                      ? "Clique em \"Ligar\" no menu lateral esquerdo para ativar seu assistente local e começar a conversar."
-                      : "Você ainda não baixou nenhum assistente. Vá até a aba Modelos para baixar em 1 clique."}
+                    {t("chat.startEngineFirst")}
                   </div>
                 )}
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-w-xl mx-auto pt-2">
-                  {STARTER_PROMPTS.map((item) => (
+                  {starterPrompts.map((item) => (
                     <button
                       key={item.title}
                       type="button"
@@ -2541,11 +2562,7 @@ export function ChatView({
             {lastCheckpoint && !streaming && (
               <div className="rounded-xl border border-zinc-800 bg-zinc-900/90 px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 text-xs text-zinc-200">
                 <span>
-                  Checkpoint: {lastCheckpoint.files.length}{" "}
-                  {lastCheckpoint.files.length === 1
-                    ? "arquivo alterado"
-                    : "arquivos alterados"}{" "}
-                  na última resposta.
+                  {t("chat.checkpointBanner", { count: lastCheckpoint.files.length })}
                 </span>
                 <div className="flex items-center gap-2">
                   <button
@@ -2574,7 +2591,7 @@ export function ChatView({
                     ) : (
                       <Undo2 className="w-3.5 h-3.5" />
                     )}
-                    Desfazer alterações
+                    {t("chat.undoChanges")}
                   </button>
                   <button
                     type="button"
@@ -2589,21 +2606,17 @@ export function ChatView({
 
             {hitRoundLimit && !streaming && (
               <div className="rounded-xl border border-indigo-500/30 bg-indigo-500/10 px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 text-xs text-indigo-100">
-                <span>
-                  O assistente atingiu o limite de 25 etapas seguidas nesta resposta.
-                </span>
+                <span>{t("chat.roundLimitBanner")}</span>
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
                     onClick={() => {
                       setHitRoundLimit(false);
-                      void handleSend(
-                        "Continue de onde parou e conclua a tarefa."
-                      );
+                      void handleSend(t("chat.continuePrompt"));
                     }}
                     className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg font-medium bg-indigo-600 hover:bg-indigo-500 text-white transition cursor-pointer"
                   >
-                    Continuar tarefa
+                    {t("chat.continueTask")}
                   </button>
                   <button
                     type="button"
@@ -2748,9 +2761,9 @@ export function ChatView({
                   placeholder={
                     engine?.serverRunning
                       ? engine.visionSupported
-                        ? "Digite sua mensagem, anexe um PDF ou cole um print (Ctrl+V)..."
-                        : "Digite sua mensagem ou anexe um PDF/texto... (Enter envia)"
-                      : "Ligue um assistente no menu lateral para começar a conversar..."
+                        ? t("chat.placeholderVision")
+                        : t("chat.placeholderText")
+                      : t("chat.placeholderOffline")
                   }
                   className="w-full bg-transparent text-sm leading-relaxed text-zinc-100 placeholder:text-zinc-500 focus:outline-none resize-none min-h-[46px] max-h-[180px] disabled:opacity-50"
                 />
@@ -2820,7 +2833,7 @@ export function ChatView({
                       className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium text-zinc-300 hover:text-zinc-100 hover:bg-zinc-800/80 transition cursor-pointer disabled:opacity-50"
                     >
                       <FolderOpen className="w-3.5 h-3.5 text-zinc-400" />
-                      <span>Vincular pasta</span>
+                      <span>{t("chat.linkFolder")}</span>
                     </button>
                   )}
 
@@ -2828,11 +2841,11 @@ export function ChatView({
                     type="button"
                     disabled={streaming}
                     onClick={() => setShowChatConfigModal(true)}
-                    title="Configurar Thinking, Ferramentas, Pesquisa Web, Terminal e Skills"
+                    title={t("chat.configChatTitle")}
                     className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium text-zinc-300 hover:text-zinc-100 hover:bg-zinc-800/80 transition cursor-pointer disabled:opacity-50"
                   >
                     <SlidersHorizontal className="w-3.5 h-3.5 text-indigo-400" />
-                    <span>Configurar chat</span>
+                    <span>{t("chat.configChat")}</span>
                     <span className="px-1.5 py-0.5 rounded-md bg-indigo-500/15 text-indigo-300 text-[10px] font-semibold tabular-nums">
                       {enabledFeatureCount}
                     </span>
@@ -2853,7 +2866,7 @@ export function ChatView({
                       className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-medium bg-rose-600 hover:bg-rose-500 text-white transition shrink-0 cursor-pointer"
                     >
                       <Square className="w-3.5 h-3.5" />
-                      Parar
+                      {t("chat.stop")}
                     </button>
                   ) : (
                     <button
@@ -2868,7 +2881,7 @@ export function ChatView({
                       className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-medium bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 text-white transition shrink-0 cursor-pointer"
                     >
                       <Send className="w-3.5 h-3.5" />
-                      Enviar
+                      {t("chat.send")}
                     </button>
                   )}
                 </div>
@@ -2884,7 +2897,7 @@ export function ChatView({
                     type="button"
                     disabled={streaming}
                     onClick={() => handleChangePermissionMode("plan")}
-                    title="Modo Plano: somente leitura e planejamento, sem editar ou criar arquivos"
+                    title={t("chat.modePlanTitle")}
                     className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-medium transition cursor-pointer disabled:opacity-50 ${
                       permissionMode === "plan"
                         ? "bg-sky-600/90 text-white shadow-sm"
@@ -2892,13 +2905,13 @@ export function ChatView({
                     }`}
                   >
                     <ClipboardList className="w-3 h-3" />
-                    Plano
+                    {t("chat.modePlan")}
                   </button>
                   <button
                     type="button"
                     disabled={streaming}
                     onClick={() => handleChangePermissionMode("edit")}
-                    title="Modo Editar: lê planos/pedidos e edita ou cria arquivos na pasta vinculada"
+                    title={t("chat.modeEditTitle")}
                     className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-medium transition cursor-pointer disabled:opacity-50 ${
                       permissionMode === "edit"
                         ? "bg-emerald-600/90 text-white shadow-sm"
@@ -2906,13 +2919,13 @@ export function ChatView({
                     }`}
                   >
                     <FileEdit className="w-3 h-3" />
-                    Editar
+                    {t("chat.modeEdit")}
                   </button>
                   <button
                     type="button"
                     disabled={streaming}
                     onClick={() => handleChangePermissionMode("yolo")}
-                    title="Modo YOLO: executa arquivos, terminal e plugins automaticamente sem perguntar"
+                    title={t("chat.modeYoloTitle")}
                     className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-medium transition cursor-pointer disabled:opacity-50 ${
                       permissionMode === "yolo"
                         ? "bg-rose-600 text-white shadow-sm"
@@ -2920,13 +2933,13 @@ export function ChatView({
                     }`}
                   >
                     <Flame className="w-3 h-3" />
-                    YOLO
+                    {t("chat.modeYolo")}
                   </button>
                 </div>
 
                 {/* Perfis de resposta */}
                 <div className="flex items-center gap-0.5 bg-zinc-900/90 p-0.5 rounded-xl border border-zinc-800/90">
-                  {ASSISTANT_PROFILES.map((p) => (
+                  {localizedProfiles.map((p) => (
                     <button
                       key={p.id}
                       type="button"
@@ -2958,7 +2971,7 @@ export function ChatView({
                           : "text-zinc-400"
                     }`}
                   >
-                    {contextPercent}% · {lastKnownTotalTokens.toLocaleString("pt-BR")}/
+                    {contextPercent}% · {lastKnownTotalTokens.toLocaleString(locale)}/
                     {Math.round(effectiveCtxSize / 1024)}K
                   </span>
                   <div className="w-14 h-1.5 rounded-full bg-zinc-800 overflow-hidden">
@@ -2979,11 +2992,11 @@ export function ChatView({
                   type="button"
                   disabled={!hasActiveContext || streaming || compactingContext}
                   onClick={handleClearContext}
-                  title="Limpar contexto da IA (zera a memória sem apagar seu histórico visual)"
+                  title={t("chat.clearContextTitle")}
                   className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800/80 disabled:opacity-35 transition cursor-pointer"
                 >
                   <Eraser className="w-3 h-3" />
-                  <span>Limpar</span>
+                  <span>{t("chat.clearContext")}</span>
                 </button>
               </div>
             </div>

@@ -2,6 +2,7 @@ import { useState, type ReactNode } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { Check, Copy } from "lucide-react";
+import { useI18n } from "../lib/i18n";
 
 interface CodeBlockProps {
   language: string;
@@ -9,6 +10,7 @@ interface CodeBlockProps {
 }
 
 function CodeBlock({ language, code }: CodeBlockProps) {
+  const { t } = useI18n();
   const [copied, setCopied] = useState(false);
 
   async function handleCopy() {
@@ -24,7 +26,7 @@ function CodeBlock({ language, code }: CodeBlockProps) {
   return (
     <div className="my-3 rounded-xl overflow-hidden border border-zinc-800 atelier-code-surface">
       <div className="flex items-center justify-between px-3.5 py-1.5 bg-zinc-900/90 border-b border-zinc-800 text-[11px] text-zinc-400">
-        <span className="font-mono">{language || "código"}</span>
+        <span className="font-mono">{language || t("markdown.code")}</span>
         <button
           type="button"
           onClick={handleCopy}
@@ -33,12 +35,12 @@ function CodeBlock({ language, code }: CodeBlockProps) {
           {copied ? (
             <>
               <Check className="w-3.5 h-3.5 text-emerald-400" />
-              <span className="text-emerald-400">Copiado</span>
+              <span className="text-emerald-400">{t("markdown.copied")}</span>
             </>
           ) : (
             <>
               <Copy className="w-3.5 h-3.5" />
-              <span>Copiar</span>
+              <span>{t("markdown.copy")}</span>
             </>
           )}
         </button>
